@@ -1,4 +1,5 @@
 // PostMates side, gangskærm og kort. Al data kommer fra Home Assistant; her bliver det kun vist.
+import { dress, lookCss, lookTitle, openLook, wear } from "./look.js";
 import { CARRIER_NAMES, trackLink, wasteIcon } from "./read.js";
 import { TEXT, say } from "./text.js";
 
@@ -15,7 +16,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--po); outline-offset: 2px; }
 .page { min-height: 100vh; background: var(--primary-background-color, #f4f4f4); padding-bottom: 40px; }
-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--po); color: #fff; }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--po); color: var(--on, #fff); }
 header h1 { margin: 0; font-size: 1.2rem; flex: 1; }
 header button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; font-size: 1.3rem; }
 main { max-width: 1400px; margin: 0 auto; padding: 0 12px; }
@@ -25,8 +26,8 @@ small, .sub { color: var(--secondary-text-color); font-size: .85rem; }
 .link { min-height: 44px; border: 0; background: none; padding: 0; text-align: left; }
 .ico { font-size: 1.6rem; }
 .btn { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
-.btn.go { background: var(--po); border-color: var(--po); color: #fff; font-weight: 600; }
-.btn.bad { color: #b3261e; }
+.btn.go { background: var(--po); border-color: var(--po); color: var(--on, #fff); font-weight: 600; }
+.btn.bad { color: color-mix(in srgb, #b3261e 62%, var(--primary-text-color, #222)); }
 .btn:disabled { opacity: .5; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .pick { max-height: 40vh; overflow-y: auto; margin-top: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; }
@@ -37,7 +38,7 @@ small, .sub { color: var(--secondary-text-color); font-size: .85rem; }
 .file { position: relative; display: inline-flex; align-items: center; margin-top: 10px; color: inherit; font-size: 1rem; }
 .file input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 .empty { padding: 24px 16px; text-align: center; }
-dialog { width: min(560px, 100vw); max-width: 100vw; max-height: 92vh; border: 0; border-radius: 20px; padding: 0; background: var(--card); color: inherit; }
+dialog { width: min(560px, 100%); max-width: 100%; max-height: 92%; border: 0; border-radius: 20px; padding: 0; background: var(--card); color: inherit; }
 dialog::backdrop { background: #0008; }
 .box { padding: 18px 16px; }
 .head { display: flex; align-items: center; gap: 10px; }
@@ -49,7 +50,7 @@ label.check { display: flex; gap: 10px; align-items: center; min-height: 44px; m
 label.check input { width: 22px; min-height: 22px; margin: 0; flex: none; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .facts { margin: 10px 0; line-height: 1.6; overflow-wrap: anywhere; }
-.err { min-height: 1.4em; margin: 8px 0 0; color: #b3261e; }
+.err { min-height: 1.4em; margin: 8px 0 0; color: color-mix(in srgb, #b3261e 62%, var(--primary-text-color, #222)); }
 .best { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--po-soft); line-height: 1.6; }
 .card { padding: 14px; margin-bottom: 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); }
 .card .top { display: flex; align-items: center; gap: 10px; }
@@ -65,11 +66,27 @@ ha-card { padding: 14px; }
 .sky { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 2px; }
 .sky b { font-size: 1.25rem; flex: 1; }
 .sky b::first-letter { text-transform: uppercase; }
-.tonight { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 12px; border-radius: 16px; background: var(--po); color: #fff; }
+.tonight { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 12px; border-radius: 16px; background: var(--po); color: var(--on, #fff); }
 .tonight.calm { background: var(--card); color: inherit; border: 1px solid var(--line); }
 .tonight .t { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .tonight .t b { display: block; font-size: 1.1rem; }
-.tonight .btn { color: var(--primary-text-color); }
+.tonight .btn { color: var(--primary-text-color); background: var(--solid); }
+.ways { display: grid; gap: 10px; margin-top: 12px; }
+.ways button { display: grid; grid-template-columns: 2.2rem 1fr; align-items: center; gap: 2px 10px; width: 100%; padding: 14px; text-align: left; border: 1px solid var(--line); border-radius: 14px; background: none; font-weight: 600; }
+.ways i { grid-row: 1 / 3; font-style: normal; font-size: 1.6rem; }
+.ways small { font-weight: 400; }
+.pails { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.pails label { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.chip { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chip[aria-pressed=true] { background: var(--po); border-color: var(--po); color: var(--on, #fff); font-weight: 600; }
+.ways button:disabled { opacity: 0.5; }
+.pails + label { margin-bottom: 12px; }
+.pails span { font-size: 1rem; color: inherit; }
+form > input[type=date], #day input, #trash select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; font: inherit; }
+.pails input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pails label:has(:checked) { background: var(--po); border-color: var(--po); color: var(--on, #fff); font-weight: 600; }
+.pails label:has(:focus-visible) { outline: 3px solid var(--po); outline-offset: 2px; }
 .ev { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .card h2 + .ev, h3 + .ev { border-top: 0; }
 .ev i { flex: none; width: 5px; border-radius: 3px; }
@@ -96,6 +113,58 @@ ha-card section.card { padding: 0; margin: 12px 0 0; border: 0; }
 .post { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 h2 + .post { border-top: 0; }
 .post span { flex: 1; min-width: 0; white-space: pre-line; }
+.task { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+h2 + .task, .tabs + .task { border-top: 0; }
+.task .tick { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px; border: 0; background: none; color: inherit; }
+.task .tick i { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--secondary-text-color); border-radius: 50%; font-style: normal; font-size: .9rem; line-height: 1; color: transparent; }
+.task .tick:hover i, .task .tick:focus-visible i { color: var(--po-text); border-color: var(--po-text); }
+.task.doing .tick i { border-color: var(--po-text); background: linear-gradient(90deg, var(--po-text) 50%, transparent 50%); }
+.task.done .tick i { background: var(--po); border-color: var(--po); color: var(--on, #fff); }
+.task.done .t b { text-decoration: line-through; font-weight: 400; color: var(--secondary-text-color); }
+.task .open { flex: 1; min-width: 0; min-height: 48px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.task .open b, .task .open small { display: block; }
+.task small.late { color: var(--error-color, #b3261e); font-weight: 600; }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; align-items: start; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+header + main > .tabs:first-child { margin-top: 12px; }
+details > textarea { width: 100%; }
+.tabs button { min-height: 44px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 22px; background: none; color: inherit; font: inherit; }
+.tabs button[aria-pressed=true] { background: var(--po); border-color: var(--po); color: var(--on, #fff); font-weight: 600; }
+.words p { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: var(--po-soft); overflow-wrap: anywhere; white-space: pre-line; }
+.words small { display: block; }
+/* Opslagstavlen. Uden et valg er det almindelige kort */
+.slips { display: contents; }
+:host([data-board]) .wall { --ink: #2b2620; position: relative; border: 10px solid #9a6a3c; border-radius: 6px; background-color: #c99a63; box-shadow: inset 0 0 14px #0006, 0 2px 6px #0004; color: #2b2015; background-image: radial-gradient(#0002 1px, transparent 1.6px), radial-gradient(#7d50251f 1.4px, transparent 2px), radial-gradient(#fff3 1px, transparent 1.5px); background-size: 13px 11px, 19px 23px, 29px 17px; background-position: 0 0, 5px 9px, 11px 3px; }
+:host([data-board]) .wall h2 { width: fit-content; max-width: 100%; padding: 4px 12px; border-radius: 3px; background: #fffaf0; color: #2b2620; box-shadow: 0 1px 3px #0005; }
+:host([data-board]) .wall h2 button { color: #7a2c1c; }
+:host([data-board]) .wall h2 small, :host([data-board]) .wall .sub { color: inherit; }
+:host([data-board]) .slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 20px 14px; padding: 14px 4px 6px; align-items: start; }
+:host([data-board]) .lanes .slips { grid-template-columns: 1fr; }
+:host([data-board]) .slip { position: relative; min-width: 0; margin: 0; padding: 20px 10px 8px; border: 0; border-radius: 2px; background: var(--paper); color: var(--ink); --secondary-text-color: #4d453b; --po-text: #7a2c1c; --po-soft: #0000001a; --error-color: #9c1c12; box-shadow: 0 3px 6px #0005; transform: rotate(var(--lean)); }
+:host([data-board]) .slip:focus-within { transform: none; }
+:host([data-board]) .slip.post { display: block; min-height: 96px; }
+:host([data-board]) .slip.post span { display: block; }
+:host([data-board]) .slip.post .x { display: block; margin: 4px -4px -4px auto; color: inherit; }
+.slip::before { display: none; }
+:host([data-board]) .slip::before { content: ""; display: block; position: absolute; z-index: 1; top: -7px; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff9 0 12%, transparent 30%), radial-gradient(circle, var(--pin) 0 45%, color-mix(in srgb, var(--pin) 70%, #000) 48% 100%); box-shadow: 2px 5px 4px #0006; }
+:host([data-pin=magnet]) .slip::before { top: -9px; width: 26px; height: 26px; margin-left: -13px; background: radial-gradient(circle at 40% 30%, #fff7, transparent 45%), var(--pin); box-shadow: 0 2px 3px #0007, inset 0 -2px 3px #0005; }
+:host([data-pin=tape]) .slip::before { top: -10px; width: 64px; height: 20px; margin-left: -32px; border-radius: 1px; background: #fffbe199; box-shadow: 0 1px 2px #0003; transform: rotate(-3deg); }
+:host([data-pin=clip]) .slip::before { top: -14px; width: 14px; height: 32px; margin-left: -7px; border-radius: 3px; background: linear-gradient(90deg, #0000 45%, #0004 46% 54%, #0000 55%), linear-gradient(#e3b981, #c18f55); box-shadow: 1px 2px 3px #0006; }
+.answers small { display: block; } .answers b { font-weight: 700; } .slip .acts { flex-wrap: wrap; gap: 6px; margin-top: 8px; } .post .btn { padding: 6px 12px; }
+.p-yellow { --paper: #ffec8a; } .p-pink { --paper: #ffc4d6; } .p-blue { --paper: #bfe3ff; } .p-green { --paper: #cdeeb4; } .p-orange { --paper: #ffd2a1; } .p-white { --paper: #fffdf6; }
+:host([data-paper=white]) .slip[data-auto="1"] { --paper: #fffdf6; } :host([data-paper=yellow]) .slip[data-auto="1"] { --paper: #ffec8a; } :host([data-paper=kraft]) .slip[data-auto="1"] { --paper: #e2c08f; }
+:host([data-paper=lines]) .slip { background: repeating-linear-gradient(transparent 0 23px, #4a7fb540 23px 24px), var(--paper); } :host([data-paper=lines]) .slip[data-auto="1"] { --paper: #fffdf6; }
+:host([data-board=white]) .wall { border: 6px solid #b9bfc4; border-radius: 8px; background: linear-gradient(115deg, #fff 40%, #f0f4f6 55%, #fff 70%); box-shadow: 0 2px 6px #0004; color: #23282c; }
+:host([data-board=chalk]) .wall { border-color: #8a6239; background: radial-gradient(90% 60% at 30% 20%, #ffffff14, transparent), #2c3f38; color: #f2f0e6; }
+:host([data-board=chalk]) .wall h2, :host([data-board=slate]) .wall h2 { padding: 0; background: none; box-shadow: none; color: #f2f0e6; } :host([data-board=chalk]) .wall h2 button, :host([data-board=slate]) .wall h2 button { color: #f2f0e6; }
+:host([data-board=felt]) .wall { border-color: #3b342e; background: radial-gradient(#0000001f 1px, transparent 1.5px) 0 0 / 5px 5px, color-mix(in srgb, var(--po) 82%, #000); color: #fff; }
+:host([data-board=wood]) .wall { border-color: #5a3c22; background: repeating-linear-gradient(90deg, #0003 0 2px, transparent 2px 84px), repeating-linear-gradient(90deg, #ffffff0d 0 7px, transparent 7px 19px), #8d6440; color: #fff7ea; }
+:host([data-board=slate]) .wall { border: 0; border-radius: 14px; background: #23272b; color: #f2f0e6; }
+:host([data-board=line]) .wall { border: 0; background: none; box-shadow: none; color: inherit; }
+:host([data-board=line]) .slips { background: linear-gradient(#8d7a63, #8d7a63) 0 14px / 100% 2px no-repeat; }
+:host([data-hand=pen]) .slip :is(span, b), :host([data-hand=pen]) .wall h2 span { font-family: "Bradley Hand", "Segoe Print", "Noteworthy", "Comic Sans MS", cursive; }
+@media (forced-colors: active) { .slip { border: 1px solid; } }
+.papers label { width: 44px; justify-content: center; background: var(--paper, none); color: #2b2620; } .papers label:has(:checked) { background: var(--paper, var(--po)); color: #2b2620; outline: 3px solid var(--po-text); outline-offset: 2px; } .papers .p-auto { width: auto; color: inherit; } .papers .p-auto:has(:checked) { color: var(--on, #fff); }
 .when { display: flex; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
 .when > small { flex: none; width: 6.5em; padding-top: 2px; }
 .plan, .mail { margin-top: 10px; padding: 4px 12px 12px; border: 1px solid var(--line); border-radius: 12px; }
@@ -124,7 +193,7 @@ class Base extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.innerHTML = `<style>${CSS}</style><div id="main"></div><dialog id="hall"><div class="hall"></div></dialog><dialog id="box"></dialog><div id="toast" role="status" popover="manual"></div>`;
+    this.shadowRoot.innerHTML = `<style>${CSS}${lookCss("--po")}</style><div id="main"></div><dialog id="hall"><div class="hall"></div></dialog><dialog id="box"></dialog><div id="toast" role="status" popover="manual"></div>`;
     this.main = this.shadowRoot.getElementById("main");
     this.dialog = this.shadowRoot.getElementById("box");
     this.shadowRoot.addEventListener("click", (e) => {
@@ -162,10 +231,23 @@ class Base extends HTMLElement {
 
   connect() {
     if (!this._hass || !this.isConnected || this.stop) return;
+    wear(this, "postmate", this._hass, (look) => {
+      dress(this, look, "--po");
+      const plain = !look.board || look.board === "app";
+      const pin = { white: "magnet", chalk: "magnet", slate: "magnet", line: "clip" }[look.board];
+      for (const [key, value] of [["board", look.board], ["pin", plain ? "" : look.pin || pin], ["paper", look.paper], ["hand", plain ? "" : look.hand]]) {
+        if (value && !(key !== "board" && plain)) this.dataset[key] = value;
+        else delete this.dataset[key];
+      }
+    });
     this.draw();
     this.stop = this._hass.connection.subscribeMessage((data) => {
       this.data = data;
       this.draw();
+      // Et åbent vindue med aftensmaden følger med, men ikke mens man skriver
+      const open = this.dialog.open && this.dialog.querySelector("#dinner");
+      const wish = open && open.querySelector("[name=wish]");
+      if (open && !(wish && (wish.value || this.shadowRoot.activeElement === wish))) this.showDinner(open.dataset.day);
     }, { type: "postmate/subscribe" });
     this.stop.catch(() => {
       // Home Assistant er måske ved at starte
@@ -328,7 +410,7 @@ class Base extends HTMLElement {
   wasteCard() {
     const { waste, settings } = this.data;
     if (!this.hasWaste(settings)) return "";
-    return `<section class="card"><h2><span>${this.t("waste")}</span></h2>${waste.slice(0, 5).map((w) => `<div class="when"><small>${esc(this.dayName(w.day))}</small><div>${this.bins(w.what)}</div></div>`).join("") || `<p class="sub">${this.t("noWaste")}</p>`}</section>`;
+    return `<section class="card"><h2><span>${this.t("waste")}</span>${this.admin && this.hall ? `<button data-act="trash" aria-label="${this.t("trash")}">✏️</button>` : ""}</h2>${waste.slice(0, 5).map((w) => `<div class="when"><small>${esc(this.dayName(w.day))}</small><div>${this.bins(w.what)}</div></div>`).join("") || `<p class="sub">${this.t("noWaste")}</p>`}</section>`;
   }
 
   /** "I morgen 10:00–12:30", eller den dag, den senest skal hentes. */
@@ -375,13 +457,60 @@ class Base extends HTMLElement {
 
   /** Det, de andre Mate-apps har til i dag. Uden dem er der intet kort. */
   homeCard() {
-    const { overview, can_guests: guests } = this.data;
+    const { can_guests: guests, dinner } = this.data;
+    const overview = this.data.overview.filter((r) => !dinner.length || r.id !== "menumate:dinner"); // den har sit eget kort
     if (!overview.length && !guests) return "";
     const rows = overview.map((r) => {
       const body = `<span class="ico" aria-hidden="true">${esc(r.icon)}</span><span class="t"><b>${esc(r.text)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}</span>${r.when ? `<span class="tm">${esc(this.soon(r.when))}</span>` : ""}`;
       return r.url || r.entity ? `<button class="parcel ${r.level}" data-act="go" data-url="${esc(r.url)}" data-entity="${esc(r.entity)}">${body}</button>` : `<div class="parcel ${r.level}">${body}</div>`;
     });
     return `<section class="card"><h2><span>${this.t("home")}</span></h2>${rows.join("") || `<p class="sub">${this.t("homeQuiet")}</p>`}${guests ? `<div class="acts"><button class="btn" data-act="guests">🎉 ${this.t("guests")}</button></div>` : ""}</section>`;
+  }
+
+  /** Aftensmaden fra MenuMate, og hvem der laver den. Kun når det er slået til. */
+  dinnerCard() {
+    const [now, next] = this.data.dinner;
+    if (!now) return "";
+    const me = this.me();
+    const cook = now.cook ? `👩‍🍳 ${esc(now.who === me && me ? this.t("youCook") : this.t("cooks", { who: now.cook }))}` : this.t("noCook");
+    const when = now.start && !now.done ? ` · ${this.t("cookStart", { time: this.clock(now.start) })}` : "";
+    const mine = me && now.who !== me && now.people.some((p) => this.sameName(p, me));
+    return `<section class="card"><h2><span>🍽️ ${this.t("dinner")}</span></h2><button class="parcel" data-act="dinner" data-id="${esc(now.day)}"><span class="t"><b>${now.dish ? esc(now.dish) : this.t("noDish")}</b><small>${this.dinnerState(now) || `${cook}${when}`}</small></span></button>
+      ${next ? `<p class="sub">${esc(this.dayName(next.day))}: ${esc(next.dish)}${next.cook ? ` (${esc(next.cook)})` : ""}</p>` : ""}
+      ${now.done ? "" : `<div class="acts">${mine ? `<button class="btn go" data-act="cook" data-id="${esc(now.day)}" data-who="${esc(now.people.find((p) => this.sameName(p, me)))}">🙋 ${this.t("iCook")}</button>` : ""}<button class="btn" data-act="dinner" data-id="${esc(now.day)}">${this.t("dinnerChange")}</button></div>`}</section>`;
+  }
+
+  dinnerState(row) {
+    return row.state === "busy" ? `⏳ ${this.t("dinnerBusy")}` : row.state === "failed" ? `⚠️ ${this.t("dinnerFailed")}` : "";
+  }
+
+  /** "Anna" i MenuMate er "Anna Jensen" i Home Assistant. Serveren regner på samme måde. */
+  sameName(name, person) {
+    const state = this._hass.states[person];
+    const [a, b] = [name, (state && state.attributes.friendly_name) || ""].map((x) => x.toLowerCase().split(/\s+/).filter(Boolean));
+    return a.length > 0 && b.length > 0 && (a.join(" ") === b.join(" ") || (a[0] === b[0] && (a.length === 1 || b.length === 1)));
+  }
+
+  /** Én dags aftensmad: hvem laver den, og hvad skal den være? */
+  showDinner(day) {
+    const rows = this.data.dinner;
+    const row = rows.find((r) => r.day === day) || rows[0];
+    if (!row) return;
+    const locked = this.data.settings.dinner_own && row.who && row.who !== this.me();
+    const busy = row.state === "busy" || row.busy;
+    const seg = (act, id, on, text, more = "") => `<button type="button" class="chip" data-act="${act}" data-id="${esc(id)}" ${more} aria-pressed="${on}">${esc(text)}</button>`;
+    this.open(`${this.head(`🍽️ ${this.t("dinner")}`)}<div id="dinner" data-day="${esc(row.day)}">
+      ${rows.length > 1 ? `<div class="chips">${rows.map((r) => seg("dinner", r.day, r === row, this.dayName(r.day))).join("")}</div>` : ""}
+      <h3>${row.dish ? esc(row.dish) : this.t("noDish")}</h3>${row.minutes ? `<p class="sub">${this.t("minutes", { n: row.minutes })}</p>` : ""}
+      <h3>👩‍🍳 ${this.t("whoCooks")}</h3><div class="chips">${row.people.map((p) => seg("cook", row.day, p === row.cook, p, `data-who="${esc(p)}"`)).join("")}${seg("cook", row.day, !row.cook, this.t("noPick"), 'data-who=""')}</div>
+      ${row.done ? `<p>✓ ${this.t("dinnerDone")}</p>` : !row.can_change ? (row.dish ? `<p class="sub">${this.t("dinnerLeft")}</p>` : `<p class="sub">${this.t("dinnerPlan")}</p>`) : locked ? `<p class="sub">🔒 ${this.t("onlyCook", { who: row.cook })}</p>` : `<h3>${this.t("otherDish")}</h3>
+      ${row.state ? `<p role="status">${this.dinnerState(row)}</p>` : ""}
+      ${row.options.length ? `<div class="ways">${row.options.map((o) => `<button type="button" data-act="dish" data-id="${esc(row.day)}" data-dish="${esc(o.dish)}" ${busy ? "disabled" : ""}><i aria-hidden="true">🍲</i><span>${esc(o.dish)}</span><small>${this.t("minutes", { n: o.minutes })}</small></button>`).join("")}</div>` : ""}
+      <form><label>${this.t("wishDish")}<input name="wish" maxlength="200" placeholder="${this.t("wishEx")}" autocomplete="off"></label><small>${this.t("wishHint")}</small><div class="acts"><button class="btn go" ${busy ? "disabled" : ""}>✨ ${this.t("findDish")}</button></div></form>`}
+      <p class="err" role="alert"></p></div>`);
+    this.onSave = async (data) => {
+      if (await this.do("dinner", { day: row.day, wish: data.get("wish") })) this.toast(say(this.lang, "dinnerBusy"));
+    };
   }
 
   /** Klokkeslæt i dag, ellers også dagen. */
@@ -391,8 +520,179 @@ class Base extends HTMLElement {
     return `${day === this.data.today ? "" : `${this.dayName(day)} `}${this.clock(at)}`;
   }
 
+  /** Papir, nål og hældning på en seddel. De følger sedlen, så den ikke flytter sig. Samme person, samme farve. */
+  slip(id, who = "", color = "") {
+    const sum = (text) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+    const n = sum(id);
+    const names = ["yellow", "blue", "pink", "green", "orange"];
+    const auto = names[(who ? sum(who) : n) % 5];
+    const paper = { yellow: "#ffec8a", blue: "#bfe3ff", pink: "#ffc4d6", green: "#cdeeb4", orange: "#ffd2a1", white: "#fffdf6" }[color || auto];
+    const pin = ["#d43c2f", "#2f7fd4", "#2e9c56", "#e0a21a", "#8a4bc0"][n % 5];
+    return `style="--lean:${((n % 7) - 3) * 0.6}deg;--pin:${pin};${color || !["white", "yellow", "kraft", "lines"].includes(this.dataset.paper) ? `--paper:${paper}` : ""}" data-auto="${color ? "" : 1}"`;
+  }
+
+  /** Hvem der har svaret, hvem der mangler, og knapper til en selv. */
+  replies(n) {
+    const { to = [], choices = [], replies = {}, ask, by } = n;
+    const from = this.who(by) ? `<small>${this.t("from", { who: this.who(by) })}</small>` : "";
+    if (!to.length) return from;
+    if (!ask) return `<small>${[this.who(by) && this.t("from", { who: this.who(by) }), this.t("forWho", { who: to.map((x) => this.who(x)).join(", ") })].filter(Boolean).join(" · ")}</small>`;
+    const me = this.me();
+    const waits = to.filter((x) => !replies[x]);
+    const mine = waits.includes(me) || (!to.includes(me) && !me && waits.length);
+    return `${from}<div class="answers">${to.map((x) => `<small>${replies[x] ? "✓" : "⏳"} <b>${esc(this.who(x) || "?")}</b>${replies[x] ? `: ${esc(replies[x])}` : ` ${this.t("waiting")}`}</small>`).join("")}</div>${waits.length ? `<div class="acts">${mine && waits.length === 1 ? choices.map((c) => `<button class="btn" data-act="answer" data-id="${esc(n.id)}" data-who="${esc(waits.includes(me) ? me : waits[0])}" data-text="${esc(c)}">${esc(c)}</button>`).join("") : ""}${mine ? `<button class="btn" data-act="reply" data-id="${esc(n.id)}">${this.t("reply")}</button>` : `<button class="btn" data-act="ask-again" data-id="${esc(n.id)}">${this.t("askAgain")}</button>`}</div>` : ""}`;
+  }
+
+  replyForm(id) {
+    const n = this.data.notes.find((x) => x.id === id);
+    if (!n) return;
+    const waits = n.to.filter((x) => !n.replies[x]);
+    const people = waits.length ? waits : n.to;
+    const me = people.includes(this.me()) ? this.me() : people[0];
+    this.open(`${this.head(this.t("reply"))}<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(n.text)}</p><form>${people.length > 1 ? `<label>👤 ${this.t("whoReplies")}<select name="who">${this.options(people.map((x) => [x, this.who(x) || x]), me)}</select></label>` : `<input type="hidden" name="who" value="${esc(people[0])}">`}
+      ${n.choices.length ? `<div class="acts">${n.choices.map((c) => `<button class="btn go" type="button" data-act="answer" data-id="${esc(id)}" data-text="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}<label>${this.t("ownReply")}<textarea name="text" rows="2" maxlength="300" required></textarea></label><p class="err" role="alert"></p><div class="acts"><button class="btn">${this.t("send")}</button></div></form>`);
+    this.onSave = async (data) => {
+      if (await this.do("answer", { id, who: data.get("who"), text: data.get("text") })) this.dialog.close();
+    };
+  }
+
   noteCard() {
-    return `<section class="card"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.map((n) => `<div class="post"><span>${esc(n.text)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("") || `<p class="sub">${this.t("noNotes")}</p>`}</section>`;
+    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}</section>`;
+  }
+
+  people() {
+    return Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("person.")).map((s) => [s.entity_id, s.attributes.friendly_name || s.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
+  }
+
+  /** Den person i huset, der er logget ind her. */
+  me() {
+    const mine = Object.values(this._hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && s.attributes.user_id === (this._hass.user || {}).id);
+    return mine ? mine.entity_id : "";
+  }
+
+  personSelect(name, chosen) {
+    const rows = this.people();
+    if (chosen && !rows.some(([id]) => id === chosen)) rows.push([chosen, chosen]);
+    return rows.length ? `<label>👤 ${this.t("who")}<select name="${name}">${this.options([["", say(this.lang, "everyone")], ...rows], chosen || "")}</select></label>` : "";
+  }
+
+  // --- opgaver ---
+
+  /** Dem, der skal gøre det nu. Går den på skift, er det kun den første. */
+  turn(task) {
+    return task.turn ? task.who.slice(0, 1) : task.who;
+  }
+
+  /** "Senest i morgen", "Skulle være lavet 3. dec." */
+  dueText(task) {
+    if (task.done || !task.day) return "";
+    if (task.day < this.data.today) return this.t("taskLate", { day: this.date(task.day) });
+    return this.t("taskDue", { day: this.low(task.day) });
+  }
+
+  /** "i morgen" midt i en sætning */
+  low(day) {
+    const name = this.dayName(day);
+    return /\d/.test(name) ? name : name.toLowerCase();
+  }
+
+  task(task) {
+    const names = this.turn(task).map((x) => this.who(x)).filter(Boolean);
+    const did = task.done && this.who((task.last || {}).by);
+    const more = [did ? this.t("doneBy", { who: did }) : "", task.status === "doing" ? this.t("t_doing") : "", task.every ? `🔁 ${this.t(`r_${task.every}`)}` : "", task.words.length ? `💬 ${task.words.length}` : ""].filter(Boolean).join(" · ");
+    const due = this.dueText(task);
+    return `<div class="task slip ${task.status}" ${this.slip(task.id, this.turn(task)[0])}><button class="tick" data-act="${task.done ? "task-open" : "task-done"}" data-id="${esc(task.id)}" aria-label="${this.t(task.done ? "t_reopen" : "t_finish", { text: task.text })}"><i aria-hidden="true">✓</i></button>
+      <button class="open" data-act="task" data-id="${esc(task.id)}"><b>${task.high ? "❗ " : ""}${esc(task.text)}${names.map((x) => ` <span class="who">${esc(x)}</span>`).join("")}</b>${due ? `<small class="${task.day < this.data.today ? "late" : ""}">${due}</small>` : ""}${more ? `<small>${more}</small>` : ""}</button></div>`;
+  }
+
+  /** Alle, ens egne eller kun dem, ingen har taget. */
+  chosen() {
+    const me = this.me();
+    const pick = this.picked || "";
+    return this.data.tasks.filter((x) => !pick || (pick === "me" ? this.turn(x).includes(me) : pick === "free" ? !x.who.length : this.turn(x).includes(pick)));
+  }
+
+  taskCard(max = 7) {
+    const { today } = this.data;
+    const all = this.data.tasks.filter((x) => !x.done || x.done === today);
+    const still = all.filter((x) => !x.done).length;
+    const rows = all.slice(0, max);
+    const ideas = [1, 2, 3, 4].map((n) => `<button class="btn" data-act="new-task" data-text="${this.t(`idea${n}`)}">${this.t(`idea${n}`)}</button>`).join("");
+    return `<section class="card wall"><h2><span>${this.t("tasks")}${still ? ` <small>${still}</small>` : ""}</span><button data-act="new-task" aria-label="${this.t("addTask")}">＋</button></h2>${rows.length ? `<div class="slips">${rows.map((x) => this.task(x)).join("")}</div>` : `<p class="sub">${this.t(this.data.tasks.length ? "allDone" : "noTasks")}</p>${this.data.tasks.length ? "" : `<div class="acts">${ideas}</div>`}`}${this.data.tasks.length ? `<div class="acts"><button class="btn" data-act="tasks">${this.t("allTasks")}</button></div>` : ""}</section>`;
+  }
+
+  /** Tavlen: ikke startet, i gang og lavet ved siden af hinanden, eller under hinanden på en telefon. */
+  lanes() {
+    const rows = this.chosen();
+    const pick = this.picked || "";
+    const me = this.me();
+    const others = this.people().filter(([id]) => id !== me && this.data.tasks.some((x) => x.who.includes(id)));
+    const tabs = [["", say(this.lang, "all")], ...(me ? [["me", say(this.lang, "mine")]] : []), ...others, ...(this.data.tasks.some((x) => !x.who.length) ? [["free", say(this.lang, "nobody")]] : [])];
+    return `<div class="tabs" role="group" aria-label="${this.t("show")}">${tabs.map(([id, name]) => `<button data-act="pick" data-id="${esc(id)}" aria-pressed="${pick === id}">${esc(name)}</button>`).join("")}<button class="btn go" data-act="new-task">＋ ${this.t("addTask")}</button></div>
+      <div class="lanes">${["open", "doing", "done"].map((status) => {
+        const list = rows.filter((x) => x.status === status);
+        return `<section class="card wall"><h2><span>${this.t(`t_${status}`)} <small>${list.length || ""}</small></span></h2>${list.length ? `<div class="slips">${list.slice(0, status === "done" ? 30 : 300).map((x) => this.task(x)).join("")}</div>` : `<p class="sub">${this.t(`l_${status}`)}</p>`}</section>`;
+      }).join("")}</div>`;
+  }
+
+  /** Krydset. Den, der gentages, fortæller, hvornår den kommer igen. */
+  async finish(id) {
+    if (!(await this.do("move_task", { id, status: "done" }))) return false;
+    const task = this.data.tasks.find((x) => x.id === id);
+    if (!task || !task.every) this.toast(say(this.lang, "wellDone"));
+    else this.toast(say(this.lang, "nextTime", { day: this.low(task.day) }));
+    return true;
+  }
+
+  showTask(id) {
+    const task = this.data.tasks.find((x) => x.id === id);
+    if (!task) return;
+    const { last, words } = task;
+    const people = task.who.map((x) => this.who(x)).filter(Boolean);
+    const facts = [people.length ? `👤 ${this.t(task.turn ? "turnOf" : "forWho", { who: people.join(task.turn ? " → " : ", ") })}` : `👤 ${this.t("forAll")}`, this.dueText(task) && `📅 ${this.dueText(task)}`, task.every && `🔁 ${this.t(`r_${task.every}`)}`, this.who(task.by) && `✍️ ${this.t("from", { who: this.who(task.by) })}`, last && `✓ ${this.t(this.who(last.by) ? "lastBy" : "lastDone", { who: this.who(last.by), day: this.low(last.day) })}`].filter(Boolean);
+    const me = this.me();
+    this.open(`${this.head(`${task.high ? "❗ " : ""}${esc(task.text)}`)}<div class="facts">${facts.join("<br>")}</div>${task.note ? `<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(task.note)}</p>` : ""}
+      <div class="tabs" role="group" aria-label="${this.t("status")}" style="margin-top:12px">${["open", "doing", "done"].map((s) => `<button data-act="task-to" data-id="${esc(id)}" data-to="${s}" aria-pressed="${task.status === s}">${this.t(`t_${s}`)}</button>`).join("")}</div>
+      <div class="acts">${me && !task.who.includes(me) && !task.done ? `<button class="btn go" data-act="take-task" data-id="${esc(id)}">🙋 ${this.t("take")}</button>` : ""}${last && last.before ? `<button class="btn" data-act="undo-task" data-id="${esc(id)}">↩︎ ${this.t("notDone")}</button>` : ""}<button class="btn" data-act="edit-task" data-id="${esc(id)}">${this.t("edit")}</button><button class="btn bad" data-act="remove_task" data-id="${esc(id)}">${this.t("remove")}</button></div>
+      <div class="words">${words.map((w) => `<p><small>${esc([this.who(w.by), this.dayName(w.day)].filter(Boolean).join(" · "))}</small>${esc(w.text)}</p>`).join("")}</div>
+      <form><label>💬 ${this.t("word")}<textarea name="word" rows="2" maxlength="500" required></textarea></label><p class="err" role="alert"></p><div class="acts"><button class="btn">${this.t("send")}</button></div></form>`);
+    this.onSave = async (data) => {
+      if (await this.do("task_word", { id, text: data.get("word") })) this.showTask(id);
+    };
+  }
+
+  taskForm(task) {
+    const isNew = !task.id;
+    const who = task.who || [];
+    const days = [["", say(this.lang, "noDay")], [this.data.today, say(this.lang, "today")], [this.plus(this.data.today, 1), say(this.lang, "tomorrow")]];
+    const known = this.people();
+    who.filter((x) => !known.some(([id]) => id === x)).forEach((x) => known.push([x, x]));
+    this.open(`${this.head(this.t(isNew ? "addTask" : "editTask"))}<form>
+      <label>${this.t("task")}<textarea name="text" rows="2" maxlength="${isNew ? 3000 : 200}" required placeholder="${this.t("taskFor")}">${esc(task.text || "")}</textarea></label>${isNew ? `<small>${this.t("taskLines")}</small>` : ""}
+      ${known.length ? `<h3>👤 ${this.t("whoDoes")}</h3><div class="pails">${known.map(([id, name]) => `<label><input type="checkbox" name="who" value="${esc(id)}" ${who.includes(id) ? "checked" : ""}>${esc(name)}</label>`).join("")}</div><small>${this.t("whoHint")}</small>` : ""}
+      <h3>📅 ${this.t("deadline")}</h3><div class="pails">${days.map(([day, name]) => `<label><input type="radio" name="quick" value="${day}" ${(task.day || "") === day ? "checked" : ""}>${esc(name)}</label>`).join("")}<label><input type="radio" name="quick" value="-" ${task.day && !days.some(([d]) => d === task.day) ? "checked" : ""}>${this.t("otherDay")}</label></div>
+      <div id="day" hidden><input type="date" name="day" aria-label="${this.t("deadline")}" value="${esc(task.day || this.data.today)}"></div>
+      <label>🔁 ${this.t("repeat")}<select name="every">${this.options([["", say(this.lang, "never")], ...["day", "week", "weeks", "month"].map((x) => [x, say(this.lang, `r_${x}`)])], task.every || "")}</select></label>
+      <label class="check" id="turn" hidden><input type="checkbox" name="turn" ${task.turn ? "checked" : ""}>${this.t("takeTurns")}</label>
+      <label class="check"><input type="checkbox" name="high" ${task.high ? "checked" : ""}>❗ ${this.t("important")}</label>
+      <details ${task.note ? "open" : ""}><summary>${this.t("details")}</summary><textarea name="note" rows="3" maxlength="1000" aria-label="${this.t("details")}">${esc(task.note || "")}</textarea></details>
+      <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="close">${this.t("cancel")}</button></div></form>`);
+    const form = this.dialog.querySelector("form");
+    const fit = () => {
+      const data = new FormData(form);
+      form.querySelector("#day").hidden = data.get("quick") !== "-";
+      form.querySelector("#turn").hidden = !data.get("every") || data.getAll("who").length < 2;
+    };
+    form.addEventListener("input", fit);
+    fit();
+    this.onSave = async (data) => {
+      const quick = data.get("quick");
+      // Rækkefølgen i turnusen bliver, som den var
+      const on = data.getAll("who");
+      const people = [...who.filter((x) => on.includes(x)), ...on.filter((x) => !who.includes(x))];
+      const saved = { id: task.id || "", text: data.get("text"), note: data.get("note"), who: people, day: quick === "-" ? data.get("day") : quick || "", every: data.get("every"), turn: data.has("turn") && people.length > 1, high: data.has("high") };
+      if (await this.do("task", { task: saved })) this.dialog.close();
+    };
   }
 
   sky() {
@@ -407,8 +707,8 @@ class Base extends HTMLElement {
     const set = settings.calendars.length;
     const start = !set && !this.hasWaste(settings);
     return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => id === "bins" ? say(this.lang, "waste") : ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
-      <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<button class="btn go" data-act="settings">${this.t("choose")}</button>` : ""}</section>` : ""}
-        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.homeCard()}${this.parcelCard()}${this.noteCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
+      <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<div class="acts"><button class="btn go" data-act="settings">${this.t("choose")}</button>${this.hall ? `<button class="btn" data-act="trash">🗑️ ${this.t("trash")}</button>` : ""}</div>` : ""}</section>` : ""}
+        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.dinnerCard()}${this.homeCard()}${this.data.settings.tasks ? this.taskCard() : ""}${this.parcelCard()}${this.noteCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
   }
 
   // --- tryk, som alle tre har ---
@@ -419,6 +719,30 @@ class Base extends HTMLElement {
     else if (act === "out") this.do("out", { day: id, out: !!data.out });
     else if (act === "go" && data.url) this.go(data.url);
     else if (act === "go") this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: data.entity } }));
+    else if (act === "new-task") this.taskForm({ text: data.text || "", who: [] });
+    else if (act === "reply") this.replyForm(id);
+    else if (act === "dinner") this.showDinner(id);
+    else if (act === "cook") this.do("dinner", { day: id, cook: data.who }).then((ok) => ok && this.dialog.open && this.showDinner(id));
+    else if (act === "dish") this.do("dinner", { day: id, dish: data.dish }).then((ok) => ok && this.toast(say(this.lang, "dinnerBusy")));
+    else if (act === "answer") {
+      const form = el.closest("form");
+      this.do("answer", { id, who: data.who || (form && new FormData(form).get("who")), text: data.text }).then((ok) => {
+        if (!ok) return;
+        if (this.dialog.open) this.dialog.close();
+        this.toast(say(this.lang, "replySent"));
+      });
+    } else if (act === "ask-again") this.do("ask_again", { id }).then((ok) => ok && this.toast(say(this.lang, "askedAgain")));
+    else if (act === "task") this.showTask(id);
+    else if (act === "task-done") {
+      el.disabled = true; // to hurtige tryk er ét
+      this.finish(id).then((ok) => ok || (el.disabled = false));
+    } else if (act === "task-open") this.do("move_task", { id, status: "open" });
+    else if (act === "task-to") (data.to === "done" ? this.finish(id) : this.do("move_task", { id, status: data.to })).then((ok) => ok && (data.to === "done" ? this.dialog.close() : this.showTask(id)));
+    else if (act === "take-task") this.do("take_task", { id }).then((ok) => ok && this.showTask(id));
+    else if (act === "undo-task") this.do("undo_task", { id }).then((ok) => ok && this.showTask(id));
+    else if (act === "edit-task") this.taskForm(this.data.tasks.find((x) => x.id === id) || {});
+    else if (act === "remove_task" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.dialog.close());
+    else if (act === "tasks") this.go("/postmate?tasks");
     else if (act === "unpack") this.do("place", { id }).then((ok) => ok && data.url && this.go(data.url));
     else if (act === "guests" && this.armed(el)) this.do("guests").then((ok) => ok && this.toast(say(this.lang, "guestsOn")));
     else if (act === "code") {
@@ -444,6 +768,7 @@ class PostMatePanel extends Base {
       this.keep(false);
       this.awake(false);
     });
+    this.following = () => this._hass && this.follow();
     this.waking = () => {
       if (document.visibilityState === "visible" && this.hall.open) this.awake(true);
     };
@@ -459,6 +784,7 @@ class PostMatePanel extends Base {
     clearInterval(this.ticking);
     this.ticking = setInterval(() => this.tick(), 5000);
     document.addEventListener("visibilitychange", this.waking);
+    window.addEventListener("location-changed", this.following);
     try {
       if (localStorage.getItem(SCREEN) === "1" && !this.hall.open) this.enter();
     } catch {
@@ -471,6 +797,7 @@ class PostMatePanel extends Base {
     clearInterval(this.ticking);
     clearTimeout(this.hiding);
     document.removeEventListener("visibilitychange", this.waking);
+    window.removeEventListener("location-changed", this.following);
     this.hall.removeAttribute("open"); // uden at skærmen glemmer den
     this.awake(false);
   }
@@ -519,12 +846,40 @@ class PostMatePanel extends Base {
     const wait = `<div class="empty">${this.t(this.failed ? "off" : "loading")}</div>`;
     this.main.innerHTML = `<div class="page"><header>
         <button data-act="menu" aria-label="${this.t("menu")}">☰</button><h1>📬 PostMate</h1>
+        <button data-act="look" aria-label="${esc(lookTitle(this._hass))}" title="${esc(lookTitle(this._hass))}">🎨</button>
         ${this.data ? `<button data-act="hall" aria-label="${this.t("hall")}" title="${this.t("hall")}">🖥️</button>` : ""}${this.data && this.admin ? `<button data-act="settings" aria-label="${this.t("settings")}">⚙️</button>` : ""}</header>
-      <main>${this.data ? `${this.sky()}${this.board()}` : wait}</main></div>`;
+      <main>${this.data ? `${this.data.settings.tasks ? this.views() : ""}${this.lane ? this.lanes() : `${this.sky()}${this.board()}`}` : wait}</main></div>`;
+    this.follow();
     if (!this.hall.open) return;
     const hour = Number(this.hour().slice(0, 2));
     this.hall.classList.toggle("night", hour >= 22 || hour < 6);
     this.hall.querySelector(".hall").innerHTML = `<div class="top"><div class="clock">${esc(this.clock(new Date()))}</div>${this.data ? this.sky() : ""}<button class="x" data-act="leave" aria-label="${this.t("leave")}" title="${this.t("leave")}">✕</button></div>${this.data ? this.board() : wait}`;
+  }
+
+  looks() {
+    const pick = (key, ...values) => ({ key, label: say(this.lang, key), options: values.map((v) => [v, say(this.lang, `${key}_${v || "std"}`)]) });
+    openLook(this._hass, "postmate", { accent: "#b5452f", more: [pick("board", "", "cork", "white", "chalk", "felt", "wood", "slate", "line"), pick("pin", "", "pin", "magnet", "tape", "clip"), pick("paper", "", "yellow", "white", "lines", "kraft"), pick("hand", "", "pen")] });
+  }
+
+  views() {
+    const still = this.data.tasks.filter((x) => !x.done && this.turn(x).includes(this.me())).length;
+    return `<div class="tabs" role="group" aria-label="${this.t("show")}"><button data-act="view" data-id="" aria-pressed="${!this.lane}">${this.t("overviewTab")}</button><button data-act="view" data-id="1" aria-pressed="${!!this.lane}">☑️ ${this.t("tasks")}${still ? ` (${still})` : ""}</button></div>`;
+  }
+
+  /** Et tryk på en besked på telefonen åbner opgaven: /postmate?task=… */
+  follow() {
+    if (!this.data || location.pathname !== "/postmate" || !location.search) return;
+    const want = new URLSearchParams(location.search);
+    if (!["task", "tasks", "note", "dinner"].some((x) => want.has(x))) return;
+    history.replaceState(history.state, "", "/postmate");
+    this.lane = this.data.settings.tasks && !want.has("note") && !want.has("dinner");
+    if (this.hall.open) this.hall.close();
+    this.draw();
+    if (want.get("task")) this.showTask(want.get("task"));
+    if (want.has("dinner")) this.showDinner(want.get("dinner"));
+    const note = this.data.notes.find((x) => x.id === want.get("note"));
+    if (note && note.ask && note.to.includes(this.me()) && !note.replies[this.me()]) this.replyForm(note.id);
+    else if (note) this.main.querySelector(`[data-act="remove_note"][data-id="${note.id}"]`).closest(".slip").scrollIntoView({ block: "center" });
   }
 
   // --- pakker ---
@@ -578,22 +933,6 @@ class PostMatePanel extends Base {
     if (form.isConnected && rows.length) place.innerHTML = `<label>${this.t("follow")}<select name="follow">${this.options([["", say(this.lang, "none")], ...rows.map((r) => [r, r.replaceAll("_", " ")])], "")}</select></label>`;
   }
 
-  people() {
-    return Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("person.")).map((s) => [s.entity_id, s.attributes.friendly_name || s.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
-  }
-
-  /** Den person i huset, der er logget ind her. */
-  me() {
-    const mine = Object.values(this._hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && s.attributes.user_id === (this._hass.user || {}).id);
-    return mine ? mine.entity_id : "";
-  }
-
-  personSelect(name, chosen) {
-    const rows = this.people();
-    if (chosen && !rows.some(([id]) => id === chosen)) rows.push([chosen, chosen]);
-    return rows.length ? `<label>👤 ${this.t("who")}<select name="${name}">${this.options([["", say(this.lang, "everyone")], ...rows], chosen || "")}</select></label>` : "";
-  }
-
   /** Også en, fragtfirmaet selv har fundet, kan man have i hånden, før firmaet siger det. */
   got(p) {
     if (!p) return Promise.resolve(null);
@@ -602,10 +941,24 @@ class PostMatePanel extends Base {
   }
 
   noteForm() {
-    this.open(`${this.head(this.t("addNote"))}<form><label>${this.t("note")}<textarea name="text" rows="3" maxlength="300" required></textarea></label>${this.field("noteUntil", "", `type="date" min="${esc(this.data.today)}"`)}<small>${this.t("noteHint")}</small>
+    this.open(`${this.head(this.t("addNote"))}<form><label>${this.t("note")}<textarea name="text" rows="3" maxlength="300" required></textarea></label>${this.people().length ? `<h3>📱 ${this.t("tellWho")}</h3><div class="pails">${this.people().map(([id, name]) => `<label><input type="checkbox" name="to" value="${esc(id)}">${esc(name)}</label>`).join("")}</div>
+      <div id="how" hidden><h3>💬 ${this.t("wantReply")}</h3><div class="pails">${["yes", "text", "own", "no"].map((x, i) => `<label><input type="radio" name="how" value="${x}" ${i ? "" : "checked"}>${this.t(`h_${x}`)}</label>`).join("")}</div><div id="own" hidden>${this.field("choices", "", 'maxlength="95"')}</div><small id="nophone"></small></div>` : ""}${this.field("noteUntil", "", `type="date" min="${esc(this.data.today)}"`)}<small>${this.t("noteHint")}</small><h3>${this.t("paperColor")}</h3><div class="pails papers">${["", "yellow", "pink", "blue", "green", "orange", "white"].map((c) => `<label class="p-${c || "auto"}"><input type="radio" name="color" value="${c}" ${c ? "" : "checked"} aria-label="${this.t(`c_${c || "auto"}`)}">${c ? "" : this.t("c_auto")}</label>`).join("")}</div>
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="close">${this.t("cancel")}</button></div></form>`);
+    const form = this.dialog.querySelector("form");
+    form.addEventListener("input", () => {
+      if (!form.querySelector("#how")) return;
+      const data = new FormData(form);
+      const to = data.getAll("to");
+      form.querySelector("#how").hidden = !to.length;
+      form.querySelector("#own").hidden = data.get("how") !== "own";
+      const without = to.filter((x) => !this.data.own_phones[x]).map((x) => this.who(x));
+      form.querySelector("#nophone").textContent = without.length ? say(this.lang, "noOwnPhone", { who: without.join(", ") }) : "";
+    });
     this.onSave = async (data) => {
-      if (await this.do("note", { text: data.get("text"), until: data.get("noteUntil") })) this.dialog.close();
+      const how = data.get("how");
+      const choices = how === "yes" ? [say(this.lang, "yes"), say(this.lang, "no")] : how === "own" ? String(data.get("choices")).split(",").map((x) => x.trim()).filter(Boolean) : [];
+      const more = { to: data.getAll("to"), ask: how !== "no", choices };
+      if (await this.do("note", { ...more, text: data.get("text"), until: data.get("noteUntil"), color: data.get("color") })) this.dialog.close();
     };
   }
 
@@ -620,7 +973,14 @@ class PostMatePanel extends Base {
       this.keep(true);
       this.enter();
     } else if (act === "leave") this.hall.close();
+    else if (act === "view" || act === "pick") {
+      if (act === "view") this.lane = !!id;
+      else this.picked = id;
+      this.draw();
+      this.main.querySelector(`[data-act=${act}][aria-pressed=true]`).focus();
+    }
     else if (act === "settings") this.settings();
+    else if (act === "look") this.looks();
     else if (act === "parcel") this.showParcel(parcel());
     else if (act === "new-parcel") this.parcelForm({});
     else if (act === "edit-parcel") this.parcelForm(parcel());
@@ -628,12 +988,17 @@ class PostMatePanel extends Base {
     else if (act === "new-note") this.noteForm();
     else if (act === "remove_note" && this.armed(el)) this.do(act, { id });
     else if (act === "remove_parcel" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.dialog.close());
-    else if (act === "find-address") this.findAddress(el);
-    else if (act === "drop-address") {
-      this.place = null;
-      this.dialog.querySelector("#place").innerHTML = this.addressForm();
-    } else if (act === "new-plan") this.dialog.querySelector("#plans").insertAdjacentHTML("beforeend", this.planRow({ name: "", start: this.data.today, weeks: 2 }));
-    else if (act === "drop-plan") el.closest(".plan").remove();
+    else if (act === "trash") this.trash(el);
+    else if (act === "trash-list") this.trashList();
+    else if (act === "ways") this.trashWays();
+    else if (act === "by-address") this.byAddress();
+    else if (act === "by-calendar") this.byCalendar();
+    else if (act === "plan") this.planForm(id === undefined ? -1 : Number(id));
+    else if (act === "address") this.keepTrash({ address: this.places[Number(id)] });
+    else if (act === "use-found") this.keepTrash({ waste: [...this.data.settings.waste, ...this.found.auto.ids] });
+    else if (act === "drop-address" && this.armed(el)) this.keepTrash({ address: null });
+    else if (act === "drop-source" && this.armed(el)) this.keepTrash({ waste: this.data.settings.waste.filter((x) => x !== id) });
+    else if (act === "drop-plan" && this.armed(el)) this.keepTrash({ plans: this.data.settings.plans.filter((_, i) => i !== Number(id)) });
     else if (act === "test") this.test(el);
     else if (act === "backup") this.backup();
     else if (act === "export") this.download("/api/postmate/backup");
@@ -721,15 +1086,9 @@ class PostMatePanel extends Base {
     if (!found || !box.isConnected || !this.dialog.open) return;
     const s = this.data.settings;
     const fresh = !this.hasWaste(s) && !s.calendars.length;
-    this.place = s.address;
-    this.towns = found.towns;
     const mine = new Map(s.calendars.map((c) => [c.id, c.color]));
     const lost = (ids, rows) => ids.filter((id) => !rows.some((r) => r.id === id)).map((id) => ({ id, name: id }));
-    // Det, der ligner affald, står øverst og er valgt fra start
     const cals = [...found.calendars, ...lost(s.calendars.map((c) => c.id), found.calendars)];
-    const bins = [...found.calendars, ...found.waste];
-    bins.push(...lost(s.waste, bins));
-    bins.sort((a, b) => (s.waste.includes(b.id) - s.waste.includes(a.id)) || (!!b.waste - !!a.waste));
     const check = (name, r, on) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(r.id)}" ${on ? "checked" : ""}><span>${esc(r.name)}</span></label>`;
     const phones = Object.keys((this._hass.services || {}).notify || {}).filter((n) => n.startsWith("mobile_app_"));
     for (const p of s.phones) if (!phones.includes(p)) phones.push(p);
@@ -740,10 +1099,7 @@ class PostMatePanel extends Base {
     const sky = Object.values(this._hass.states).filter((x) => x.entity_id.startsWith("weather.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]);
     if (s.weather && !sky.some(([id]) => id === s.weather)) sky.push([s.weather, s.weather]);
     this.open(`${this.head(this.t("settings"))}<form>
-      <h3>🗑️ ${this.t("wasteFrom")}</h3>
-      <details ${s.address ? "open" : ""}><summary>${this.t("fromTown")}</summary><div id="place">${this.addressForm()}</div></details>
-      <details ${s.plans.length ? "open" : ""}><summary>${this.t("ownPlan")}</summary><small>${this.t("ownPlanHint")}</small><datalist id="bins">${this.t("kinds").split(", ").map((x) => `<option value="${x}"></option>`).join("")}</datalist><div id="plans">${s.plans.map((p) => this.planRow(p)).join("")}</div><button class="btn" type="button" data-act="new-plan" style="margin-top:8px">＋ ${this.t("addPlan")}</button></details>
-      <details ${s.waste.length || (fresh && bins.some((b) => b.waste)) ? "open" : ""}><summary>${this.t("fromCalendar")}</summary>${bins.length ? `<div class="pick">${bins.map((r) => check("waste", r, fresh ? r.waste : s.waste.includes(r.id))).join("")}</div>` : ""}<small>${this.t("wasteHint")}</small></details>
+      <h3>🗑️ ${this.t("trash")}</h3><div class="post"><span>${this.hasWaste(s) ? `✓ ${this.t("trashOn")}` : this.t("trashOff")}</span><button class="btn ${this.hasWaste(s) ? "" : "go"}" type="button" data-act="trash">${this.t(this.hasWaste(s) ? "trashSee" : "trashSet")}</button></div>
       <h3>📅 ${this.t("calendars")}</h3>${cals.length ? `<div class="pick">${cals.map((r, i) => `<div class="cal">${check("calendar", r, mine.has(r.id))}<input type="color" data-color="${esc(r.id)}" value="${esc(mine.get(r.id) || COLORS[i % COLORS.length])}" aria-label="${esc(r.name)}"></div>`).join("")}</div>` : `<p class="sub">${this.t("noCalendars")}</p>`}
       <div class="two"><label>${this.t("days")}<input name="days" type="number" min="1" max="31" value="${s.days}" required></label><label>${this.t("weather")}<select name="weather">${this.options([["", say(this.lang, "none")], ...sky], s.weather || (fresh && sky.length ? sky[0][0] : ""))}</select></label></div>
       <label class="check"><input type="checkbox" name="hide" ${s.hide ? "checked" : ""}>${this.t("hide")}</label><small>${this.t("hideHint")}</small>
@@ -752,8 +1108,10 @@ class PostMatePanel extends Base {
       <h3>🔔 ${this.t("phones")}</h3>${phones.map((p) => `<label class="check"><input type="checkbox" name="phone" value="${esc(p)}" ${s.phones.includes(p) ? "checked" : ""}>${esc(nice(p))}</label>`).join("") || `<p class="sub">${this.t("noPhones")}</p>`}
       <div class="two"><label>${this.t("wasteHour")}<select name="waste_hour">${this.options(hours, String(s.waste_hour ?? ""))}</select></label><label>${this.t("morning")}<select name="morning">${this.options(hours, String(s.morning ?? ""))}</select></label></div>
       <label class="check"><input type="checkbox" name="parcels" ${s.parcels ? "checked" : ""}>${this.t("tellParcels")}</label>
+      <label class="check"><input type="checkbox" name="tasks" ${s.tasks ? "checked" : ""}>☑️ ${this.t("useTasks")}</label><label>${this.t("taskHour")}<select name="task_hour">${this.options(hours, String(s.task_hour ?? ""))}</select></label>
       ${Object.keys(this.data.mates).length ? `<input type="hidden" name="has_mates" value="1"><label class="check"><input type="checkbox" name="overview" ${s.overview ? "checked" : ""}>${this.t("overview")}</label><small>${this.t("overviewHint")}</small>` : ""}
-      ${phones.length && this.people().length ? `<details ${s.people.length ? "open" : ""}><summary>${this.t("ownPhones")}</summary><small>${this.t("ownPhonesHint")}</small>${this.people().map(([id, name]) => `<label>👤 ${esc(name)}<select data-person="${esc(id)}">${this.options([["", say(this.lang, "none")], ...phones.map((p) => [p, nice(p)])], (s.people.find((x) => x.id === id) || {}).phone || "")}</select></label>`).join("")}</details>` : ""}
+      ${this.data.can_dinner ? `<h3>🍽️ ${this.t("dinner")}</h3><input type="hidden" name="has_dinner" value="1"><label class="check"><input type="checkbox" name="dinner" ${s.dinner ? "checked" : ""}>${this.t("useDinner")}</label><small>${this.t("useDinnerHint")}</small><label class="check"><input type="checkbox" name="dinner_own" ${s.dinner_own ? "checked" : ""}>${this.t("dinnerOwn")}</label>` : ""}
+      ${phones.length && this.people().length ? `<details ${s.people.length ? "open" : ""}><summary>${this.t("ownPhones")}</summary><small>${this.t("ownPhonesHint")}</small>${this.people().map(([id, name]) => `<label>👤 ${esc(name)}<select data-person="${esc(id)}">${this.options([["", this.data.own_phones[id] && !s.people.some((x) => x.id === id) ? say(this.lang, "autoPhone", { phone: nice(this.data.own_phones[id]) }) : say(this.lang, "none")], ...phones.map((p) => [p, nice(p)])], (s.people.find((x) => x.id === id) || {}).phone || "")}</select></label>`).join("")}</details>` : ""}
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="test">${this.t("test")}</button></div></form>
       <h3>${this.t("backup")}</h3><button class="btn" data-act="backup">💾 ${this.t("backupOpen")}</button>`);
     this.onSave = async (data, form) => {
@@ -761,52 +1119,155 @@ class PostMatePanel extends Base {
     };
   }
 
-  addressForm() {
-    if (this.place) return `<div class="post"><span>✓ ${esc(this.place.name)}<br><small>${esc(this.place.town)}</small></span><button class="btn" type="button" data-act="drop-address">${this.t("change")}</button></div>`;
-    return `<small>${this.t("townHint")}</small><label>${this.t("town")}<select data-where="town">${this.options([["", say(this.lang, "none")], ...this.towns.map((x) => [x, x])], "")}</select></label>
-      <div class="two"><label>${this.t("street")}<input data-where="street" maxlength="80"></label><label>${this.t("houseNumber")}<input data-where="number" maxlength="10"></label></div>
-      <div class="two"><label>${this.t("post")}<input data-where="post" inputmode="numeric" maxlength="4"></label><button class="btn" type="button" data-act="find-address" style="align-self:end">🔍 ${this.t("find")}</button></div><div id="found" role="status"></div>`;
+  // --- skraldespande: ét vindue, der gemmer med det samme ---
+
+  async trash(el) {
+    // Kommer man fra indstillingerne, bliver det, man har ændret dér, gemt først
+    const form = el.closest("form");
+    if (form && !(await this.saveSettings(new FormData(form), form))) return;
+    this.open(`${this.head(`🗑️ ${this.t("trash")}`)}<p>${this.t("loading")}</p><p class="err"></p>`);
+    const box = this.dialog.querySelector(".box");
+    const found = await this.do("suggest");
+    if (!found || !box.isConnected) return;
+    this.found = found;
+    if (this.hasWaste(this.data.settings)) this.trashList();
+    else this.trashWays();
   }
 
-  async findAddress(el) {
-    const box = this.dialog.querySelector("#place");
-    const where = Object.fromEntries([...box.querySelectorAll("[data-where]")].map((x) => [x.dataset.where, x.value.trim()]));
-    const out = box.querySelector("#found");
-    if (!where.town || !where.street || !where.post) {
-      out.textContent = say(this.lang, "fillAll");
-      return;
-    }
-    el.disabled = true;
-    out.textContent = say(this.lang, "loading");
-    this.note("");
-    const answer = await this.do("address", where);
-    if (!out.isConnected) return;
-    el.disabled = false;
-    out.textContent = answer && !answer.found.length ? say(this.lang, "noAddress") : "";
-    if (!answer || !answer.found.length) return;
-    out.innerHTML = `<label>${this.t("pickAddress")}<select><option value=""></option>${answer.found.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join("")}</select></label>`;
-    out.querySelector("select").addEventListener("change", (e) => {
-      if (e.target.value === "") return;
-      this.place = { town: where.town, ...answer.found[Number(e.target.value)] };
-      box.innerHTML = this.addressForm();
+  async keepTrash(settings) {
+    if (!(await this.do("settings", { settings }))) return false;
+    this.trashList();
+    return true;
+  }
+
+  /** Hvad der er sat op, og hvad det giver af tømmedage. */
+  trashList() {
+    const { settings: s, waste } = this.data;
+    const next = new Map();
+    for (const row of waste) for (const what of row.what) if (!next.has(what)) next.set(what, row.day);
+    const row = (icon, name, sub, act, id, edit = "") => `<div class="post"><span>${icon} ${esc(name)}${sub ? `<br><small>${esc(sub)}</small>` : ""}</span>${edit}<button class="btn bad" type="button" data-act="${act}" data-id="${esc(id)}">${this.t("remove")}</button></div>`;
+    const phones = Object.keys((this._hass.services || {}).notify || {}).filter((n) => n.startsWith("mobile_app_"));
+    const hours = [["", say(this.lang, "never")], ...Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, "0")}:00`])];
+    this.open(`${this.head(`🗑️ ${this.t("trash")}`)}<div id="trash">
+      <h3>${this.t("trashNext")}</h3>${[...next].map(([what, day]) => `<div class="post"><span>${wasteIcon(what)} ${esc(what)}</span><b>${esc(this.dayName(day))}</b></div>`).join("") || `<p class="sub">${this.t(this.hasWaste(s) ? "trashNone" : "trashOff")}</p>`}
+      ${this.hasWaste(s) ? `<h3>${this.t("trashFrom")}</h3>` : ""}${s.address ? row("🏛️", s.address.name, s.address.town, "drop-address", "") : ""}
+      ${s.waste.map((id) => row("📅", ((this._hass.states[id] || {}).attributes || {}).friendly_name || id, "", "drop-source", id)).join("")}
+      ${s.plans.map((p, i) => row(wasteIcon(p.name), p.name, this.often(p), "drop-plan", i, `<button class="btn" type="button" data-act="plan" data-id="${i}">${this.t("edit")}</button>`)).join("")}
+      <div class="acts"><button class="btn" type="button" data-act="ways">＋ ${this.t("trashMore")}</button></div>
+      <h3>🔔 ${this.t("wasteHour")}</h3><select data-now="waste_hour" aria-label="${this.t("wasteHour")}">${this.options(hours, String(s.waste_hour ?? ""))}</select>
+      ${phones.map((p) => `<label class="check"><input type="checkbox" data-now="phones" value="${esc(p)}" ${s.phones.includes(p) ? "checked" : ""}>${esc(p.replace("mobile_app_", "").replaceAll("_", " "))}</label>`).join("") || `<p class="sub">${this.t("noPhones")}</p>`}
+      <p class="err" role="alert"></p><div class="acts"><button class="btn go" type="button" data-act="close">${this.t("finished")}</button></div></div>`);
+    this.dialog.querySelector("#trash").addEventListener("change", (e) => {
+      const now = e.target.dataset.now;
+      if (now === "waste_hour") this.do("settings", { settings: { waste_hour: e.target.value } });
+      if (now === "phones") this.do("settings", { settings: { phones: [...s.phones.filter((p) => !phones.includes(p)), ...[...this.dialog.querySelectorAll("[data-now=phones]:checked")].map((x) => x.value)] } });
     });
   }
 
-  planRow(p) {
-    const often = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 26, 52];
-    if (!often.includes(p.weeks)) often.push(p.weeks);
-    const names = often.map((n) => [String(n), n > 1 ? say(this.lang, "everyWeeks", { n }) : say(this.lang, n ? "everyWeek" : "once")]);
-    return `<div class="plan"><label>${this.t("name")}<input data-plan="name" list="bins" maxlength="80" value="${esc(p.name)}"></label><div class="two"><label>${this.t("firstTime")}<input type="date" data-plan="start" value="${esc(p.start)}"></label><label>${this.t("often")}<select data-plan="weeks">${this.options(names, String(p.weeks))}</select></label></div><button class="btn bad" type="button" data-act="drop-plan">${this.t("remove")}</button></div>`;
+  /** "Hver 2. uge om fredagen", så man kan se, om det er rigtigt. */
+  often({ start, weeks }) {
+    if (!weeks) return `${this.t("once")}: ${this.dayName(start)}`;
+    const day = new Date(`${start}T12:00:00`).toLocaleDateString(this._hass.language || "en", { weekday: "long" });
+    return `${weeks > 1 ? this.t("everyWeeks", { n: weeks }) : this.t("everyWeek")} · ${day}`;
+  }
+
+  /** Vejene til tømmedagene. Det, der allerede er i Home Assistant, står først. */
+  trashWays() {
+    const s = this.data.settings;
+    const auto = this.found.auto;
+    const fresh = auto.ids.length && !auto.ids.some((id) => s.waste.includes(id));
+    const way = (act, icon, name, sub) => `<button type="button" data-act="${act}"><i aria-hidden="true">${icon}</i><span>${name}</span><small>${sub}</small></button>`;
+    this.open(`${this.head(`🗑️ ${this.t("trash")}`)}${fresh ? `<div class="best"><b>✨ ${this.t("trashFound")}</b><br>${auto.days.length ? auto.days.map(([day, what]) => `${wasteIcon(what)} ${esc(what)}: ${esc(this.dayName(day))}`).join("<br>") : auto.ids.map((id) => esc(((this._hass.states[id] || {}).attributes || {}).friendly_name || id)).join("<br>")}
+      <div class="acts"><button class="btn go" type="button" data-act="use-found">${this.t("trashUse")}</button></div></div><p>${this.t("trashOr")}</p>` : `<p>${this.t("trashHow")}</p>`}
+      <div class="ways">${s.address ? "" : way("by-address", "🏛️", this.t("fromTown"), this.t("fromTownSub"))}${way("plan", "✍️", this.t("ownPlan"), this.t("ownPlanSub"))}${way("by-calendar", "📅", this.t("fromCalendar"), this.t("fromCalendarSub"))}</div>
+      <p class="err" role="alert"></p>${this.hasWaste(s) ? this.backTo("trash-list") : ""}`);
+  }
+
+  backTo(act) {
+    return `<div class="acts"><button class="btn" type="button" data-act="${act}">‹ ${this.t("back")}</button></div>`;
+  }
+
+  byAddress() {
+    this.open(`${this.head(`🏛️ ${this.t("fromTown")}`)}<form><label>${this.t("town")}<select name="town" required>${this.options([["", ""], ...this.found.towns.map((x) => [x, x])], "")}</select></label><small>${this.t("townHint")}</small>
+      <div class="two"><label>${this.t("street")}<input name="street" maxlength="80" required autocomplete="off"></label><label>${this.t("houseNumber")}<input name="number" maxlength="10" autocomplete="off"></label></div>
+      <label>${this.t("post")}<input name="post" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
+      <p class="err" role="alert"></p><div class="acts"><button class="btn go">🔍 ${this.t("find")}</button><button class="btn" type="button" data-act="ways">‹ ${this.t("back")}</button></div><div class="ways" id="found" role="status"></div></form>`);
+    this.onSave = async (data, form) => {
+      const where = Object.fromEntries(["town", "street", "number", "post"].map((k) => [k, data.get(k).trim()]));
+      const out = form.querySelector("#found");
+      const go = form.querySelector(".btn.go");
+      out.textContent = say(this.lang, "loading");
+      this.note("");
+      go.disabled = true;
+      const answer = await this.do("address", where);
+      if (!out.isConnected) return;
+      go.disabled = false;
+      out.textContent = answer && !answer.found.length ? say(this.lang, "noAddress") : "";
+      if (!answer || !answer.found.length) return;
+      this.places = answer.found.map((x) => ({ town: where.town, ...x }));
+      if (this.places.length === 1) return void this.keepTrash({ address: this.places[0] });
+      out.innerHTML = `<b>${this.t("pickAddress")}</b>${this.places.map((x, i) => `<button type="button" data-act="address" data-id="${i}"><i aria-hidden="true">🏠</i><span>${esc(x.name)}</span><small></small></button>`).join("")}`;
+      out.scrollIntoView({ block: "nearest" });
+    };
+  }
+
+  byCalendar() {
+    const { waste } = this.data.settings;
+    const rows = [...this.found.calendars, ...this.found.waste].sort((a, b) => !!b.waste - !!a.waste);
+    this.open(`${this.head(`📅 ${this.t("fromCalendar")}`)}<form>${rows.length ? `<p>${this.t("calendarPick")}</p>${rows.map((x) => `<label class="check"><input type="checkbox" name="waste" value="${esc(x.id)}" ${waste.includes(x.id) ? "checked" : ""}><span>${esc(x.name)}</span></label>`).join("")}` : `<p class="sub">${this.t("noCalendars")}</p>`}<small>${this.t("wasteHint")}</small>
+      <p class="err" role="alert"></p><div class="acts">${rows.length ? `<button class="btn go">${this.t("save")}</button>` : ""}<button class="btn" type="button" data-act="ways">‹ ${this.t("back")}</button></div></form>`);
+    this.onSave = (data) => {
+      const chosen = data.getAll("waste");
+      const kept = waste.filter((id) => !rows.some((x) => x.id === id)); // væk lige nu, men ikke fravalgt
+      if (!chosen.length && !kept.length) return this.note("e_choose");
+      return this.keepTrash({ waste: [...kept, ...chosen] });
+    };
+  }
+
+  /** Én spand ad gangen: hvilken, hvornår og hvor tit. */
+  planForm(index) {
+    const { plans } = this.data.settings;
+    const p = plans[index] || { name: "", start: "", weeks: 2 };
+    const names = this.t("kinds").split(", ");
+    const known = names.includes(p.name);
+    const pail = (name, value, text, on) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${on ? "checked" : ""} required><span>${text}</span></label>`;
+    const often = [1, 2, 3, 4, 6, 8, 0];
+    if (!often.includes(p.weeks)) often.splice(-1, 0, p.weeks);
+    this.open(`${this.head(`✍️ ${this.t("ownPlan")}`)}<form>
+      <h3>${this.t("planWhat")}</h3><div class="pails">${names.map((n) => pail("kind", n, `${wasteIcon(n)} ${esc(n)}`, n === p.name)).join("")}${pail("kind", "-", `✏️ ${this.t("other")}`, p.name && !known)}</div>
+      <label id="other" ${p.name && !known ? "" : "hidden"}>${this.t("name")}<input name="other" maxlength="80" value="${esc(known ? "" : p.name)}"></label>
+      <h3>${this.t("firstTime")}</h3><input type="date" name="start" value="${esc(p.start)}" aria-label="${this.t("firstTime")}" required>
+      <h3>${this.t("often")}</h3><div class="pails">${often.map((n) => pail("weeks", n, n > 1 ? this.t("everyWeeks", { n }) : this.t(n ? "everyWeek" : "once"), n === p.weeks)).join("")}</div>
+      <p class="sub" id="says" role="status"></p><small>${this.t("ownPlanHint")}</small>
+      <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${plans[index] ? "" : `<button class="btn" name="more" value="1">${this.t("saveMore")}</button>`}<button class="btn" type="button" data-act="${plans[index] ? "trash-list" : "ways"}">‹ ${this.t("back")}</button></div></form>`);
+    const form = this.dialog.querySelector("form");
+    const read = (data) => ({ name: data.get("kind") === "-" ? data.get("other").trim() : data.get("kind") || "", start: data.get("start"), weeks: Number(data.get("weeks")) });
+    let more = false;
+    form.addEventListener("click", (e) => {
+      const button = e.target.closest("button");
+      if (button) more = button.name === "more";
+    });
+    form.addEventListener("input", () => {
+      const now = read(new FormData(form));
+      form.querySelector("#other").hidden = new FormData(form).get("kind") !== "-";
+      form.querySelector("#says").textContent = now.name && now.start ? `✓ ${now.name}: ${this.often(now)}` : "";
+    });
+    this.onSave = async (data) => {
+      const plan = read(data);
+      if (!plan.name) return this.note("e_plan");
+      const saved = plans[index] ? plans.map((x, i) => (i === index ? plan : x)) : [...plans, plan];
+      if ((await this.keepTrash({ plans: saved })) && more) this.planForm(-1);
+      return undefined;
+    };
   }
 
   saveSettings(data, form) {
     const color = (id) => [...form.querySelectorAll("[data-color]")].find((x) => x.dataset.color === id).value;
     return this.do("settings", {
       settings: {
-        waste: data.getAll("waste"), calendars: data.getAll("calendar").map((id) => ({ id, color: color(id) })), weather: data.get("weather"), days: data.get("days"),
-        waste_hour: data.get("waste_hour"), morning: data.get("morning"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), track: data.has("track"), ...(data.has("has_mates") && { overview: data.has("overview") }),
-        address: this.place, mails: data.getAll("mail").map((id) => ({ id, who: data.get(`who-${id}`) || "" })),
-        plans: [...form.querySelectorAll(".plan")].map((row) => Object.fromEntries(["name", "start", "weeks"].map((k) => [k, row.querySelector(`[data-plan=${k}]`).value]))),
+        calendars: data.getAll("calendar").map((id) => ({ id, color: color(id) })), weather: data.get("weather"), days: data.get("days"),
+        waste_hour: data.get("waste_hour"), morning: data.get("morning"), task_hour: data.get("task_hour"), tasks: data.has("tasks"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), track: data.has("track"), ...(data.has("has_mates") && { overview: data.has("overview") }), ...(data.has("has_dinner") && { dinner: data.has("dinner"), dinner_own: data.has("dinner_own") }),
+        mails: data.getAll("mail").map((id) => ({ id, who: data.get(`who-${id}`) || "" })),
         people: [...form.querySelectorAll("[data-person]")].map((x) => ({ id: x.dataset.person, phone: x.value })).filter((x) => x.phone),
       },
     });
@@ -847,7 +1308,8 @@ class PostMateCard extends Base {
     if (this.data) {
       const { today, events, parcels } = this.data;
       const rows = events.filter((e) => e.day === today);
-      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.homeCard()}`;
+      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.dinnerCard()}${this.homeCard()}`;
+      if (this.only) body = this.taskCard(Number((this.config || {}).max) || 10);
     }
     this.main.innerHTML = `<ha-card><h2 style="margin:0 0 6px"><button class="link" data-act="page">📬 ${esc((this.config || {}).title || "PostMate")}</button></h2>${body}</ha-card>`;
   }
@@ -859,10 +1321,18 @@ class PostMateCard extends Base {
   }
 }
 
+/** Kun opgaverne, fx på en iPad i køkkenet. */
+class PostMateTasks extends PostMateCard {
+  get only() {
+    return true;
+  }
+}
+
 const register = () => {
   if (customElements.get("postmate-panel")) return;
   customElements.define("postmate-panel", PostMatePanel);
   customElements.define("postmate-card", PostMateCard);
+  customElements.define("postmate-tasks-card", PostMateTasks);
 };
 // Home Assistant skifter sin liste over elementer ud, mens siden starter. Et kort, der melder sig
 // før det, er væk igen ("Konfigurationsfejl"), så vi venter, til siden er klar.
@@ -873,3 +1343,4 @@ const ready = (left) => {
 ready(250);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "postmate-card", name: "PostMate", description: "Pakker, affald og dagens aftaler / Parcels, waste and today's events", preview: true });
+window.customCards.push({ type: "postmate-tasks-card", name: "PostMate opgaver / tasks", description: "Husets opgaver, hvem der har dem, og et tryk, når de er lavet / Household tasks", preview: true });

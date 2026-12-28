@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -19,10 +19,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 from . import carriers, mates, sources, waste
 from .book import Book, BookError, barcode
-from .const import DOMAIN, OUT, PANEL_URL, SIGNAL, STORAGE_KEY, STORAGE_VERSION
+from .const import ANSWER, DOMAIN, OUT, PANEL_URL, SIGNAL, STORAGE_KEY, STORAGE_VERSION, TASK_DONE
 from .message import carrier_of, read_mail
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +45,27 @@ SAY = {
     "filament": ("Det er filament", "It's filament"),
     "bottle": ("Det er en flaske", "It's a bottle"),
     "new": ("Det er en ny ting", "It's a new thing"),
+    "task_new": ("Ny opgave til dig: {text}", "New task for you: {text}"),
+    "task_for": ("Ny opgave til {who}: {text}", "New task for {who}: {text}"),
+    "task_from": ("Fra {who}", "From {who}"),
+    "task_day": ("Senest {day}", "Due {day}"),
+    "task_done": ("Lavet: {text}", "Done: {text}"),
+    "task_did": ("{who} har lavet den.", "{who} did it."),
+    "task_closed": ("Den er lavet.", "It is done."),
+    "tasks_today": ("Opgaver i dag", "Tasks today"),
+    "task_late": ("{text} (skulle være lavet)", "{text} (overdue)"),
+    "ask": ("{who} spørger", "{who} asks"),
+    "ask_all": ("Opslagstavlen", "The notice board"),
+    "ask_for": ("Til {who}: {title}", "For {who}: {title}"),
+    "reply": ("Skriv et svar", "Write a reply"),
+    "send": ("Send", "Send"),
+    "replied": ("{who} svarer: {said}", "{who} replies: {said}"),
+    "did": ("Lavet", "Done"),
+    "dinner_you": ("Du laver aftensmad {day}", "You're making dinner {day}"),
+    "dinner_by": ("{who} laver maden", "{who} is cooking"),
+    "dinner_pick": ("Vælg selv retten i PostMate.", "Pick the dish yourself in PostMate."),
+    "tonight": ("i dag", "today"),
+    "on_day": ("den {day}", "on {day}"),
     "nothing": ("Der er ikke noget i kalenderen.", "There is nothing in the calendar."),
 }
 
@@ -52,6 +74,16 @@ UNPACK = {"printmate": "filament", "barmate": "bottle", "fixmate": "new"}
 LEVELS = {"now": 0, "today": 1, "running": 2, "info": 3}
 
 type PostMateEntry = ConfigEntry[PostMate]
+
+
+def _short(value: Any) -> str:
+    return " ".join(str(value or "").split())[:200]
+
+
+def same_person(one: str, other: str) -> bool:
+    """Er "Anna" i MenuMate den samme som "Anna Jensen" i Home Assistant?"""
+    a, b = one.casefold().split(), other.casefold().split()
+    return bool(a and b) and (a == b or (a[0] == b[0] and 1 in (len(a), len(b))))
 
 
 class PostMate:
@@ -75,6 +107,7 @@ class PostMate:
         self._bins_late = False
         self._http: Any = None
         self._soon: CALLBACK_TYPE | None = None
+        self._cooking: dict[str, str] = {}  # dag -> "busy" eller "failed", når retten skiftes
 
     async def load(self) -> None:
         self.book = Book(await self.store.async_load())
@@ -170,6 +203,10 @@ class PostMate:
                 name = row["name"] or row["carrier"] or self.say("parcel")
                 text = self.say(row["status"], name=name)
                 rows.append({"id": row["id"], "icon": icon, "text": text})
+        rows += [
+            {"id": task["id"], "icon": "☑️", "text": task["text"], "note": self.names(task)}
+            for task in self.due()[:10]
+        ]
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
 
     def overview(self) -> list[dict[str, Any]]:
@@ -177,9 +214,14 @@ class PostMate:
         if not self.book.settings["overview"]:
             return []
         rows = []
+        dinner = self.dinner()
+        tonight = dinner[0]["cook"] if dinner else ""
         for app, found in mates.ask(self.hass, "today", DOMAIN).items():
             for row in found:
                 if row.get("text"):
+                    if (app, row.get("id")) == ("menumate", "dinner") and tonight:
+                        who = self.say("dinner_by", who=tonight)
+                        row["note"] = " · ".join(filter(None, (who, row.get("note"))))
                     keep = ("icon", "text", "note", "when", "url", "entity")
                     level = row.get("level") if row.get("level") in LEVELS else "info"
                     data = {k: row.get(k) or "" for k in keep}
@@ -200,6 +242,69 @@ class PostMate:
                 url = f"{here[app]['url']}?{urlencode(new, quote_via=quote)}"
                 found.append({"app": app, "kind": kind, "url": url})
         return found
+
+    def dinner(self) -> list[dict[str, Any]]:
+        """MenuMates aftensmad. Tom, hvis den er slået fra, eller MenuMate ikke er her."""
+        if not self.book.settings["dinner"]:
+            return []
+        rows = mates.ask(self.hass, "dinner", DOMAIN).get("menumate", [])
+        here = {s.entity_id: s.name for s in self.hass.states.async_all("person")}
+        return [
+            {
+                **row,
+                "who": next((k for k, name in here.items() if same_person(name, row["cook"])), ""),
+                "state": self._cooking.get(row["day"], ""),
+            }
+            for row in rows
+        ]
+
+    async def set_dinner(self, raw: Mapping[str, Any], by: str) -> None:
+        """Vælg kokken eller en anden ret. En ny ret kan tage et minut, så skærmen venter ikke."""
+        row = next((r for r in self.dinner() if r["day"] == raw["day"]), None)
+        if row is None:
+            raise BookError("dinner")
+        want: dict[str, Any] = {"day": row["day"]}
+        if "cook" in raw:
+            want["cook"] = _short(raw["cook"])
+            if await mates.call(self.hass, "menumate", "set_dinner", want) is None:
+                raise BookError("dinner")
+            new = next((r for r in self.dinner() if r["day"] == row["day"]), row)
+            if new["who"] and new["who"] not in (by, row["who"]):
+                self._tell_cook(new)
+            self.tell()
+            return
+        if self.book.settings["dinner_own"] and row["who"] and row["who"] != by:
+            raise BookError("not_cook")
+        if self._cooking.get(row["day"]) == "busy" or not row["can_change"]:
+            raise BookError("dinner")
+        want["dish" if raw.get("dish") else "wish"] = _short(raw.get("dish") or raw.get("wish"))
+        self._cooking[row["day"]] = "busy"
+        self.tell()
+        self.entry.async_create_background_task(self.hass, self._cook(want), "postmate dinner")
+
+    async def _cook(self, want: dict[str, Any]) -> None:
+        done = None
+        try:
+            done = await mates.call(self.hass, "menumate", "set_dinner", want)
+        finally:
+            self._cooking.pop(want["day"], None)
+            if done is None:
+                self._cooking[want["day"]] = "failed"
+            self.tell()
+
+    @callback
+    def _tell_cook(self, row: Mapping[str, Any]) -> None:
+        """Den, der har fået rollen af en anden, får det at vide på sin egen telefon."""
+        day = date.fromisoformat(row["day"])
+        when = (
+            self.say("tonight")
+            if day == self.today
+            else self.say("on_day", day=f"{day.day}/{day.month}")
+        )
+        lines = [row["dish"], self.say("dinner_pick") if row["can_change"] else ""]
+        phones = self._own_phones([row["who"]])
+        title, text = self.say("dinner_you", day=when), "\n".join(filter(None, lines))
+        self._later(title, text, "postmate-dinner", None, phones, row["day"], "dinner")
 
     async def guests(self) -> bool:
         """Gæsteknappen: MenuMate laver resten. Det tager lidt tid, så der bliver ikke ventet."""
@@ -426,10 +531,14 @@ class PostMate:
             "mates": mates.apps(self.hass, DOMAIN),
             "overview": self.overview(),
             "can_guests": mates.has(self.hass, "menumate", "guests"),
+            "can_dinner": mates.has(self.hass, "menumate", "set_dinner"),
+            "dinner": self.dinner(),
             "parcels": parcels,
             "waste": [{**row, "out": row["day"] in self.book.out} for row in self.waste()[:12]],
             "events": self.events(),
             "notes": [{"id": k, **n} for k, n in self.book.notes.items()],
+            "tasks": self.book.all_tasks(),
+            "own_phones": self.own_phones(),
             "weather": weather
             and {
                 "state": weather.state,
@@ -444,17 +553,33 @@ class PostMate:
     def suggest(self) -> dict[str, Any]:
         """Kalendere og sensorer, der ligner affald, og alle andre kalendere."""
         registry = er.async_get(self.hass)
-        bins, calendars = [], []
+        bins, calendars, sure = [], [], []
+        days: dict[str, list[tuple[date, str]]] = {}
         for state in self.hass.states.async_all(("calendar", "sensor")):
             entry = registry.async_get(state.entity_id)
             platform = entry.platform if entry else ""
+            if platform == DOMAIN:
+                continue  # vores egne sensorer er lavet af tømmedagene
             row = {"id": state.entity_id, "name": state.name}
             alike = sources.looks_like_waste(state.entity_id, state.name, platform)
             if state.domain == "calendar":
                 calendars.append({**row, "waste": alike})
-            elif alike and sources.waste_day(state.state, state.attributes, self.today):
+            elif (
+                alike
+                and state.attributes.get("unit_of_measurement") in (None, "d", "days", "dage")
+                and (found := sources.waste_day(state.state, state.attributes, self.today))
+            ):
                 bins.append(row)
+                if platform in sources.WASTE_PLATFORMS:
+                    sure.append(state.entity_id)
+                days[state.entity_id] = found
+        # Det bedste bud, så man kan nøjes med ét tryk. Kun ét slags sted, ellers står alt to gange
+        ids = sure or [c["id"] for c in calendars if c["waste"]] or [b["id"] for b in bins]
+        first: dict[str, str] = {}
+        for day, name in sorted(d for i in ids for d in days.get(i, []) if d[0] >= self.today):
+            first.setdefault(name, day.isoformat())
         return {
+            "auto": {"ids": ids[:20], "days": [[day, name] for name, day in first.items()][:12]},
             "calendars": sorted(calendars, key=lambda r: r["name"].casefold()),
             "waste": sorted(bins, key=lambda r: r["name"].casefold()),
             "towns": sorted(waste.TOWNS),
@@ -503,6 +628,8 @@ class PostMate:
                 await self.remind_waste()
             if local.hour == settings["morning"]:
                 await self.good_morning()
+            elif local.hour == settings["task_hour"]:
+                await self.remind_tasks()
 
     async def check_parcels(self) -> None:
         rows = self.parcels()
@@ -526,9 +653,24 @@ class PostMate:
 
     def phones_of(self, who: str) -> list[str]:
         """Telefonen hos den, pakken er til. Har ingen fået den, går beskeden til alle."""
-        settings = self.book.settings
-        own = [p["phone"] for p in settings["people"] if who and p["id"] == who]
-        return own or settings["phones"]
+        return (self._own_phones([who]) if who else []) or self.book.settings["phones"]
+
+    def own_phones(self) -> dict[str, str]:
+        """Hver persons telefon: den valgte, ellers den, Home Assistant selv kender som deres."""
+        found: dict[str, str] = {}
+        registry = er.async_get(self.hass)
+        for state in self.hass.states.async_all("person"):
+            for tracker in state.attributes.get("device_trackers") or ():
+                row = registry.async_get(tracker)
+                if row is None or row.platform != "mobile_app" or not row.config_entry_id:
+                    continue
+                entry = self.hass.config_entries.async_get_entry(row.config_entry_id)
+                phone = (
+                    f"mobile_app_{slugify(entry.data.get('device_name') or '')}" if entry else ""
+                )
+                if self.hass.services.has_service("notify", phone):
+                    found.setdefault(state.entity_id, phone)
+        return {**found, **{p["id"]: p["phone"] for p in self.book.settings["people"]}}
 
     async def _mail(self, event: Event) -> None:
         """En ny mail på en konto, man selv har valgt. Kun mails om pakker bliver læst helt."""
@@ -581,6 +723,8 @@ class PostMate:
                 if row["status"] == status:
                     name = row["name"] or row["carrier"] or self.say("parcel")
                     rows.append(f"{icon} {self.say(status, name=name)}")
+        if self.book.settings["tasks"]:
+            rows += [self._task_line(t) for t in self.due() if phone in self._phones_for(t)]
         for row in self.overview():
             if row["level"] != "running":
                 note = f" ({row['note']})" if row["note"] else ""
@@ -588,8 +732,220 @@ class PostMate:
         text = "\n".join(rows[:15]) or self.say("nothing")
         await self._push(self.say("morning"), text, "postmate-morning", phones=[phone])
 
+    # --- opgaver ---------------------------------------------------------------------------
+
+    def person(self, user: str | None) -> str:
+        """Personen bag den, der er logget ind."""
+        for state in self.hass.states.async_all("person") if user else ():
+            if state.attributes.get("user_id") == user:
+                return state.entity_id
+        return ""
+
+    def name(self, who: str) -> str:
+        state = self.hass.states.get(who) if who else None
+        return state.name if state else ""
+
+    def turn(self, task: Mapping[str, Any]) -> list[str]:
+        """Dem, der skal gøre det nu. Går den på skift, er det kun den første."""
+        return task["who"][:1] if task["turn"] else task["who"]
+
+    def names(self, task: Mapping[str, Any]) -> str:
+        return ", ".join(name for who in self.turn(task) if (name := self.name(who)))
+
+    def due(self) -> list[dict[str, Any]]:
+        """Opgaver, der skal laves i dag eller skulle have været det."""
+        today = self.today.isoformat()
+        return [
+            t for t in self.book.all_tasks() if not t["done"] and t["day"] and t["day"] <= today
+        ]
+
+    def _own_phones(self, people: Iterable[str]) -> list[str]:
+        phones = self.own_phones()
+        return [phones[who] for who in dict.fromkeys(people) if who in phones]
+
+    def _phones_to(self, person: str, by: str) -> tuple[bool, list[str]]:
+        """Personens egen telefon. Findes den ikke, de fælles, men ikke afsenderens."""
+        if own := self._own_phones([person]):
+            return True, own
+        mine = set(self._own_phones([by]))
+        return False, [p for p in self.book.settings["phones"] if p not in mine]
+
+    async def save_task(self, raw: dict[str, Any], by: str) -> list[str]:
+        """Gem, og sig det til dem, der lige har fået opgaven."""
+        key = str(raw.get("id") or "")
+        before = set(self.turn(self.book.task(key))) if key else set()
+        keys = self.book.save_task(raw, by, self.today)
+        await self.changed()
+        self._assigned(keys, before, by)
+        return keys
+
+    @callback
+    def _assigned(self, keys: list[str], before: set[str], by: str) -> None:
+        rows = [self.book.tasks[key] for key in keys]
+        rows = [t for t in rows if not t["done"]]
+        people = [w for w in (self.turn(rows[0]) if rows else []) if w not in before and w != by]
+        if not people or not self.book.settings["tasks"]:
+            return
+        text = " · ".join(t["text"] for t in rows)[:300]
+        first, actions = rows[0], None
+        lines = [self.say("task_from", who=who)] if (who := self.name(by)) else []
+        if first["day"]:
+            day = date.fromisoformat(first["day"])
+            lines.append(self.say("task_day", day=f"{day.day}/{day.month}"))
+        if first["note"]:
+            lines.append(first["note"][:200])
+        if len(keys) == 1:
+            actions = [{"action": TASK_DONE + keys[0], "title": self.say("did")}]
+        for person in people:
+            own, phones = self._phones_to(person, by)
+            title = (
+                self.say("task_new", text=text)
+                if own
+                else self.say("task_for", who=self.name(person), text=text)
+            )
+            self._later(title, "\n".join(lines), f"postmate-{keys[0]}", actions, phones, keys[0])
+
+    async def move_task(self, key: str, status: str, by: str) -> None:
+        if not self.book.move_task(key, status, by, self.today):
+            return
+        await self.changed()
+        task = self.book.tasks[key]
+        if status == "done" and self.book.settings["tasks"] and task["by"] != by:
+            title = self.say("task_done", text=task["text"])
+            who = self.name(by)
+            text = self.say("task_did", who=who) if who else self.say("task_closed")
+            self._later(title, text, f"postmate-{key}", None, self._own_phones([task["by"]]), key)
+        if status == "done" and task["turn"]:
+            self._assigned([key], set(), by)
+
+    async def add_word(self, key: str, text: str, by: str) -> None:
+        self.book.add_word(key, text, by, self.today)
+        await self.changed()
+        task = self.book.tasks[key]
+        if self.book.settings["tasks"]:
+            phones = self._own_phones({*task["who"], task["by"]} - {by})
+            said = task["words"][-1]["text"]
+            who = self.name(by)
+            self._later(
+                task["text"],
+                f"{who}: {said}" if who else said,
+                f"postmate-{key}",
+                None,
+                phones,
+                key,
+            )
+
+    async def add_note(self, raw: Mapping[str, Any], by: str) -> str:
+        """Sæt et opslag op, og send det til dem, der skal se det eller svare."""
+        key = self.book.add_note(raw, by)
+        await self.changed()
+        self.ask(key)
+        return key
+
+    @callback
+    def ask(self, key: str) -> None:
+        """Send opslaget til dem, der ikke har svaret, med svarknapper på beskeden."""
+        if key not in self.book.notes:
+            raise BookError("gone")
+        note = self.book.notes[key]
+        by = note.get("by") or ""
+        who = self.name(by)
+        title = self.say("ask", who=who) if who and note.get("ask") else who or self.say("ask_all")
+        for n, person in enumerate(note.get("to") or []):
+            if person in note["replies"]:
+                continue
+            own, phones = self._phones_to(person, by)
+            head = title if own else self.say("ask_for", who=self.name(person), title=title)
+            actions = []
+            if note["ask"]:
+                actions = [
+                    {"action": f"{ANSWER}{key}:{n}:{i}", "title": choice}
+                    for i, choice in enumerate(note["choices"])
+                ]
+                actions.append(
+                    {
+                        "action": f"{ANSWER}{key}:{n}:-",
+                        "title": self.say("reply"),
+                        "behavior": "textInput",
+                        "textInputButtonTitle": self.say("send"),
+                        "textInputPlaceholder": self.say("reply"),
+                    }
+                )
+            self._later(head, note["text"], f"postmate-{key}-{n}", actions, phones, key, "note")
+
+    async def answer(self, key: str, person: str, text: str) -> None:
+        note = self.book.answer(key, person, text)
+        await self.changed()
+        by = note["by"]
+        if by and by != person:
+            said = note["replies"][person]
+            title = self.say("replied", who=self.name(person) or "?", said=said)
+            self._later(
+                title, note["text"], f"postmate-{key}", None, self._own_phones([by]), key, "note"
+            )
+
+    async def _answered(self, action: str, text: Any) -> None:
+        """Et tryk på en svarknap på telefonen: opslag, person og svar står i navnet."""
+        key, _, rest = action.removeprefix(ANSWER).partition(":")
+        person, _, choice = rest.partition(":")
+        try:
+            note = self.book.notes[key]
+            said = text if choice == "-" else note["choices"][int(choice)]
+            await self.answer(key, note["to"][int(person)], said)
+        except (BookError, IndexError, KeyError, ValueError):
+            return  # opslaget er taget ned, eller svaret var tomt
+
+    @callback
+    def _later(
+        self,
+        title: str,
+        text: str,
+        tag: str,
+        actions: Any,
+        phones: list[str],
+        key: str,
+        what: str = "task",
+    ) -> None:
+        """Send uden at skærmen venter på telefonerne."""
+        if phones:
+            url = f"/{PANEL_URL}?{what}={key}"
+            self.entry.async_create_background_task(
+                self.hass, self._push(title, text, tag, actions, phones, url), "postmate task"
+            )
+
+    async def remind_tasks(self) -> None:
+        if not self.book.settings["tasks"]:
+            return
+        rows: dict[str, list[str]] = {}
+        for task in self.due():
+            for phone in self._phones_for(task):
+                rows.setdefault(phone, []).append(self._task_line(task))
+        for phone, lines in rows.items():
+            text = "\n".join(lines[:15])
+            await self._push(self.say("tasks_today"), text, "postmate-tasks", phones=[phone])
+
+    def _phones_for(self, task: Mapping[str, Any]) -> list[str]:
+        """Kun dem, der har opgaven. Er den alles, eller har ingen telefon, går den til alle."""
+        return list(
+            dict.fromkeys(self._own_phones(self.turn(task)) or self.book.settings["phones"])
+        )
+
+    def _task_line(self, task: Mapping[str, Any]) -> str:
+        late = task["day"] < self.today.isoformat()
+        return "☑️ " + (self.say("task_late", text=task["text"]) if late else task["text"])
+
     async def _pressed(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
+        if action.startswith(ANSWER):
+            await self._answered(action, event.data.get("reply_text"))
+            return
+        if action.startswith(TASK_DONE):
+            key = action.removeprefix(TASK_DONE)
+            task = self.book.tasks.get(key)
+            # To tryk på samme besked må ikke springe en gang over
+            if task and (task["last"] or {}).get("day") != self.today.isoformat():
+                await self.move_task(key, "done", self.person(event.context.user_id))
+            return
         day = action.removeprefix(OUT)
         if day == action:
             return
@@ -641,9 +997,10 @@ class PostMate:
         tag: str,
         actions: list[dict[str, str]] | None = None,
         phones: list[str] | None = None,
+        url: str = f"/{PANEL_URL}",
     ) -> int:
         """Send til de valgte telefoner. Svarer med, hvor mange der fik den."""
-        data: dict[str, Any] = {"tag": tag, "url": "/postmate", "clickAction": "/postmate"}
+        data: dict[str, Any] = {"tag": tag, "url": url, "clickAction": url}
         if actions:
             data["actions"] = actions
         sent = 0

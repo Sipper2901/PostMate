@@ -38,6 +38,29 @@
             "name": "Put out"
           }
         }
+      },
+      "tasks": {
+        "name": "Tasks",
+        "unit_of_measurement": "tasks",
+        "state_attributes": {
+          "due": {
+            "name": "Today"
+          },
+          "overdue": {
+            "name": "Overdue"
+          },
+          "names": {
+            "name": "To do"
+          },
+          "people": {
+            "name": "Per person"
+          }
+        }
+      }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Tasks"
       }
     }
   },
@@ -59,6 +82,15 @@
     },
     "date": {
       "message": "The date doesn't fit"
+    },
+    "task": {
+      "message": "Write what needs doing"
+    },
+    "gone": {
+      "message": "It no longer exists"
+    },
+    "person": {
+      "message": "The note is not for that person"
     }
   },
   "services": {
@@ -107,12 +139,68 @@
         "until": {
           "name": "Until",
           "description": "It then disappears by itself."
+        },
+        "who": {
+          "name": "For",
+          "description": "They get the note on their phone."
+        },
+        "ask": {
+          "name": "Needs a reply",
+          "description": "The message gets reply buttons. Turn off if it is only for information."
+        },
+        "choices": {
+          "name": "Reply buttons",
+          "description": "Up to three, such as Yes and No. They can always write their own."
+        }
+      }
+    },
+    "add_task": {
+      "name": "Add task",
+      "description": "Puts a task on the board and tells the people it is for.",
+      "fields": {
+        "text": {
+          "name": "Task",
+          "description": "For example Empty the dishwasher. Several lines become several tasks."
+        },
+        "note": {
+          "name": "Details",
+          "description": "Anything good to know."
+        },
+        "who": {
+          "name": "For",
+          "description": "The people who should do it. Leave empty for anyone."
+        },
+        "day": {
+          "name": "Due",
+          "description": "The day it should be done."
+        },
+        "every": {
+          "name": "Repeat",
+          "description": "Comes back when it is done."
+        },
+        "turn": {
+          "name": "Take turns",
+          "description": "The next person gets it each time it is done."
+        },
+        "high": {
+          "name": "Important",
+          "description": "Shown above others on the same day."
         }
       }
     },
     "get_overview": {
       "name": "Get overview",
-      "description": "Answers with parcels, waste, events and notes. Codes are not included."
+      "description": "Returns parcels, waste, events, notes and tasks. Codes are left out."
+    }
+  },
+  "selector": {
+    "every": {
+      "options": {
+        "day": "Every day",
+        "week": "Every week",
+        "weeks": "Every other week",
+        "month": "Every month"
+      }
     }
   }
 }

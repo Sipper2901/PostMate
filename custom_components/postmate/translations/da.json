@@ -38,6 +38,29 @@
             "name": "Stillet ud"
           }
         }
+      },
+      "tasks": {
+        "name": "Opgaver",
+        "unit_of_measurement": "opgaver",
+        "state_attributes": {
+          "due": {
+            "name": "I dag"
+          },
+          "overdue": {
+            "name": "Over tid"
+          },
+          "names": {
+            "name": "Skal laves"
+          },
+          "people": {
+            "name": "Pr. person"
+          }
+        }
+      }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Opgaver"
       }
     }
   },
@@ -59,6 +82,15 @@
     },
     "date": {
       "message": "Datoen passer ikke"
+    },
+    "task": {
+      "message": "Skriv, hvad der skal gøres"
+    },
+    "gone": {
+      "message": "Den findes ikke mere"
+    },
+    "person": {
+      "message": "Opslaget er ikke til den person"
     }
   },
   "services": {
@@ -107,12 +139,68 @@
         "until": {
           "name": "Til og med",
           "description": "Derefter forsvinder den selv."
+        },
+        "who": {
+          "name": "Til",
+          "description": "De får opslaget på telefonen."
+        },
+        "ask": {
+          "name": "Skal svare",
+          "description": "Beskeden får svarknapper. Slå fra, hvis det kun er til orientering."
+        },
+        "choices": {
+          "name": "Svarknapper",
+          "description": "Op til tre, fx Ja og Nej. De kan altid skrive selv."
+        }
+      }
+    },
+    "add_task": {
+      "name": "Tilføj opgave",
+      "description": "Lægger en opgave på tavlen, og siger det til dem, der får den.",
+      "fields": {
+        "text": {
+          "name": "Opgave",
+          "description": "Fx Tøm opvaskeren. Flere linjer bliver til flere opgaver."
+        },
+        "note": {
+          "name": "Detaljer",
+          "description": "Alt, der er godt at vide."
+        },
+        "who": {
+          "name": "Til",
+          "description": "Dem, der skal gøre det. Uden er den for alle."
+        },
+        "day": {
+          "name": "Senest",
+          "description": "Dagen, den skal være lavet."
+        },
+        "every": {
+          "name": "Gentag",
+          "description": "Kommer igen, når den er lavet."
+        },
+        "turn": {
+          "name": "På skift",
+          "description": "Den næste i rækken får den, hver gang den er lavet."
+        },
+        "high": {
+          "name": "Vigtig",
+          "description": "Står over de andre samme dag."
         }
       }
     },
     "get_overview": {
       "name": "Hent overblik",
-      "description": "Svarer med pakker, affald, aftaler og noter. Koder er ikke med."
+      "description": "Svarer med pakker, affald, aftaler, opslag og opgaver. Koder er ikke med."
+    }
+  },
+  "selector": {
+    "every": {
+      "options": {
+        "day": "Hver dag",
+        "week": "Hver uge",
+        "weeks": "Hver anden uge",
+        "month": "Hver måned"
+      }
     }
   }
 }

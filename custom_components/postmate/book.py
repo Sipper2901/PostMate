@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from calendar import monthrange
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from datetime import date, timedelta
@@ -13,6 +14,10 @@ from .sources import STATUSES
 from .waste import TOWNS
 
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
+MAX_TASKS, MAX_WORDS = 300, 50
+PAPERS = ("yellow", "pink", "blue", "green", "orange", "white")
+TASK = ("open", "doing", "done")
+EVERY = {"day": 1, "week": 7, "weeks": 14, "month": 0}
 MAIL_ORDER = ("registered", "in_transit", "out_for_delivery", "at_pickup_point", "delivered")
 ROW_ID = re.compile(r"^[0-9a-f]{12}$")
 COLOR = re.compile(r"^#[0-9a-f]{6}$")
@@ -21,7 +26,10 @@ SETTINGS: dict[str, Any] = {
     "parcels": True, "days": 7, "hide": True, "ready": False,
     # {town, id, name} hos kommunens selskab, egne tømmeplaner, mailkonti og hvem der har hvad
     "address": None, "plans": [], "mails": [], "people": [], "track": True,
+    "tasks": True, "task_hour": 8,
     "overview": True,  # det, de andre Mate-apps ved om i dag
+    # MenuMates aftensmad og hvem der laver den. dinner_own: kun den må skifte retten
+    "dinner": False, "dinner_own": False,
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
 
@@ -87,6 +95,25 @@ def _plan(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {"name": name, "start": start, "weeks": weeks}
 
 
+def _people(value: Any) -> list[str]:
+    rows = value if isinstance(value, list) else [value]
+    return list(dict.fromkeys(who for x in rows[:20] if (who := _who(x))))
+
+
+def _after(start: date, every: str, last: date) -> date:
+    """Den første dag i rækken fra start, der ligger efter last."""
+    if step := EVERY[every]:
+        return start + timedelta(days=step * max(0, (last - start).days // step + 1))
+    months = max(0, (last.year - start.year) * 12 + last.month - start.month)
+    while True:
+        year, month = divmod(start.year * 12 + start.month - 1 + months, 12)
+        # Den 31. bliver til den sidste dag i korte måneder, og er den 31. igen bagefter
+        day = date(year, month + 1, min(start.day, monthrange(year, month + 1)[1]))
+        if day > last:
+            return day
+        months += 1
+
+
 def new_id() -> str:
     return uuid.uuid4().hex[:12]
 
@@ -98,6 +125,11 @@ class Book:
         data = deepcopy(dict(data or {}))
         self.parcels: dict[str, dict[str, Any]] = data.get("parcels") or {}
         self.notes: dict[str, dict[str, Any]] = data.get("notes") or {}
+        self.tasks: dict[str, dict[str, Any]] = data.get("tasks") or {}
+        for note in self.notes.values():  # fra før, man kunne svare
+            for name, empty in (("by", ""), ("to", []), ("ask", False), ("choices", [])):
+                note.setdefault(name, deepcopy(empty))
+            note.setdefault("replies", {})
         self.out: list[str] = data.get("out") or []  # tømmedage, hvor spandene er stillet ud
         # Den seneste tilstand, vi har sagt til om: {stregkode: {status, day}}
         self.known: dict[str, dict[str, str]] = data.get("known") or {}
@@ -111,6 +143,7 @@ class Book:
         return {
             "parcels": self.parcels,
             "notes": self.notes,
+            "tasks": self.tasks,
             "out": self.out,
             "known": self.known,
             "placed": self.placed,
@@ -278,19 +311,152 @@ class Book:
 
     # --- noter og affald -------------------------------------------------------------------
 
-    def add_note(self, text: Any, until: Any = None) -> str:
-        words = _text(text, 300)
+    def add_note(self, raw: Any, by: str = "") -> str:
+        """Et opslag: {text, until, color, to, ask, choices}. Dem i "to" kan svare."""
+        raw = raw if isinstance(raw, Mapping) else {"text": raw}
+        words = _text(raw.get("text"), 300)
         if not words:
             raise BookError("note")
         if len(self.notes) >= MAX_NOTES:
             raise BookError("full")
+        to, choices = _people(raw.get("to") or []), raw.get("choices") or []
+        found = [c for x in (choices if isinstance(choices, list) else []) if (c := _text(x, 30))]
         key = new_id()
-        self.notes[key] = {"text": words, "until": _day(until)}
+        self.notes[key] = {
+            "text": words,
+            "until": _day(raw.get("until")),
+            "color": raw.get("color") if raw.get("color") in PAPERS else "",
+            "by": _who(by),
+            "to": to,
+            "ask": bool(to) and bool(raw.get("ask", True)),
+            "choices": list(dict.fromkeys(found))[:3],
+            "replies": {},
+        }
         return key
+
+    def answer(self, key: Any, who: Any, text: Any) -> dict[str, Any]:
+        """Et svar på et opslag. Det seneste gælder."""
+        if key not in self.notes:
+            raise BookError("gone")
+        note, person, said = self.notes[key], _who(who), _text(text, 300)
+        if not said:
+            raise BookError("note")
+        if person not in note.get("to", []):
+            raise BookError("person")
+        note["replies"][person] = said
+        return note
 
     def remove_note(self, key: str) -> None:
         if self.notes.pop(key, None) is None:
             raise BookError("gone")
+
+    # --- opgaver ---------------------------------------------------------------------------
+
+    def task(self, key: Any) -> dict[str, Any]:
+        if key not in self.tasks:
+            raise BookError("gone")
+        return self.tasks[key]
+
+    def save_task(self, raw: Mapping[str, Any], by: str, today: date) -> list[str]:
+        """Skriv en opgave ind eller ret den. Flere linjer bliver til flere opgaver."""
+        key = str(raw.get("id") or "")
+        old = self.task(key) if key else {}
+        lines = [str(raw.get("text") or "")] if key else str(raw.get("text") or "").splitlines()
+        texts = [text for line in lines if (text := _text(line, 200))]
+        if not texts:
+            raise BookError("task")
+        if not key and len(self.tasks) + len(texts) > MAX_TASKS:
+            raise BookError("full")
+        every = raw.get("every") if raw.get("every") in EVERY else ""
+        day = _day(raw.get("day")) or (today.isoformat() if every else None)
+        fields = {
+            "note": str(raw.get("note") or "").strip()[:1000],
+            "who": _people(raw.get("who") or []),
+            "day": day,
+            "start": old["start"] if old and old["day"] == day else day,
+            "every": every,
+            "turn": bool(raw.get("turn")) and bool(every),
+            "high": bool(raw.get("high")),
+        }
+        if key:
+            old.update(fields, text=texts[0])
+            return [key]
+        keys = []
+        for text in texts:
+            keys.append(new_id())
+            self.tasks[keys[-1]] = {
+                "text": text, **deepcopy(fields), "status": "open", "by": _who(by),
+                "made": today.isoformat(), "done": None, "last": None, "words": [],
+            }  # fmt: skip
+        return keys
+
+    def move_task(self, key: Any, status: Any, by: str, today: date) -> bool:
+        """Sæt i gang, lavet eller åben igen. En, der gentages, venter på næste gang."""
+        task = self.task(key)
+        if status not in TASK:
+            raise BookError("invalid")
+        if status == task["status"] and not (task["every"] and status == "done"):
+            return False
+        now = today.isoformat()
+        if status == "done":
+            task["last"] = {"day": now, "by": _who(by)}
+            if task["every"]:
+                task["last"].update(before=task["day"], who=list(task["who"]))
+                due = date.fromisoformat(task["day"])
+                start = date.fromisoformat(task["start"])
+                task["day"] = _after(start, task["every"], max(today, due)).isoformat()
+                if task["turn"]:
+                    task["who"] = [*task["who"][1:], *task["who"][:1]]
+                status = "open"
+        task["status"] = status
+        task["done"] = now if status == "done" else None
+        return True
+
+    def undo_task(self, key: Any) -> None:
+        """Den, der gentages, var alligevel ikke lavet."""
+        task = self.task(key)
+        last = task["last"] or {}
+        if not last.get("before"):
+            raise BookError("gone")
+        task.update(day=last["before"], who=last["who"], last=None, status="open", done=None)
+
+    def take_task(self, key: Any, who: Any) -> None:
+        self.task(key)["who"] = _people(who)
+
+    def add_word(self, key: Any, text: Any, by: str, today: date) -> None:
+        """En kommentar til opgaven."""
+        words = self.task(key)["words"]
+        if not (said := str(text or "").strip()[:500]):
+            raise BookError("note")
+        words.append({"by": _who(by), "text": said, "day": today.isoformat()})
+        del words[:-MAX_WORDS]
+
+    def remove_task(self, key: Any) -> None:
+        self.task(key)
+        del self.tasks[key]
+
+    def all_tasks(self) -> list[dict[str, Any]]:
+        """Det, der haster mest, øverst, og det, der er lavet, nederst."""
+        rows = [{"id": k, **t} for k, t in self.tasks.items()]
+        rows.sort(key=lambda t: (t["day"] or "9999", not t["high"], t["made"]))
+        done = sorted((t for t in rows if t["done"]), key=lambda t: t["done"], reverse=True)
+        return [t for t in rows if not t["done"]] + done
+
+    def _old_task(self, raw: Mapping[str, Any], today: date) -> dict[str, Any]:
+        """En opgave fra en backup, tjekket som var den skrevet ind."""
+        made = _day(raw["made"]) or today.isoformat()
+        text = _text(raw["text"], 200)
+        task = self.tasks.pop(self.save_task({**raw, "id": "", "text": text}, raw["by"], today)[0])
+        status = raw["status"] if raw["status"] in TASK else "open"
+        done = (_day(raw["done"]) or today.isoformat()) if status == "done" else None
+        words = [
+            {"by": _who(w["by"]), "text": str(w["text"])[:500], "day": _day(w["day"]) or made}
+            for w in raw["words"][:MAX_WORDS]
+        ]
+        last = raw.get("last") and {"day": _day(raw["last"]["day"]), "by": _who(raw["last"]["by"])}
+        start = _day(raw.get("start")) if task["every"] else None
+        task.update(status=status, done=done, words=words, made=made, last=last or None)
+        return {**task, "start": start or task["day"]}
 
     def put_out(self, day: Any, out: bool = True) -> None:
         """Spandene er stillet ud til den dag."""
@@ -311,6 +477,8 @@ class Book:
         old = (today - timedelta(days=14)).isoformat()
         self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
+        month = (today - timedelta(days=30)).isoformat()
+        self.tasks = {k: t for k, t in self.tasks.items() if not t["done"] or t["done"] >= month}
         return self.dump() != before
 
     # --- indstillinger og backup -----------------------------------------------------------
@@ -334,7 +502,7 @@ class Book:
             ]
         if "weather" in raw:
             new["weather"] = _text(raw["weather"], 255)
-        for name in ("waste_hour", "morning"):
+        for name in ("waste_hour", "morning", "task_hour"):
             if name in raw:
                 new[name] = _whole(raw[name], 0, 23)
         if "days" in raw:
@@ -351,7 +519,7 @@ class Book:
                 {"id": _who(p["id"]), "phone": _text(p["phone"], 255)} for p in _some(raw["people"])
             ]
             new["people"] = [p for p in rows if p["id"] and p["phone"]]
-        for name in ("parcels", "hide", "track", "overview"):
+        for name in ("parcels", "hide", "track", "overview", "tasks", "dinner", "dinner_own"):
             if name in raw:
                 new[name] = bool(raw[name])
         self.settings = new
@@ -370,7 +538,13 @@ class Book:
             for key, note in raw.notes.items():
                 if not ROW_ID.match(key):
                     raise BookError("backup")
-                book.notes[key] = book.notes.pop(book.add_note(note["text"], note["until"]))
+                book.notes[key] = book.notes.pop(book.add_note(note, note.get("by") or ""))
+                for who, said in (note.get("replies") or {}).items():
+                    book.answer(key, who, said)
+            for key, task in raw.tasks.items():
+                if not ROW_ID.match(key):
+                    raise BookError("backup")
+                book.tasks[key] = book._old_task(task, today)
             for day in raw.out:
                 book.put_out(day)
             book.set_settings(raw.settings)
@@ -387,6 +561,7 @@ class Book:
             if k not in self.parcels and barcode(p["number"]) not in have
         }
         parcels, notes = {**self.parcels, **parcels}, {**other.notes, **self.notes}
-        if len(parcels) > MAX_PARCELS or len(notes) > MAX_NOTES:
+        tasks = {**other.tasks, **self.tasks}
+        if len(parcels) > MAX_PARCELS or len(notes) > MAX_NOTES or len(tasks) > MAX_TASKS:
             raise BookError("full")
-        self.parcels, self.notes = parcels, notes
+        self.parcels, self.notes, self.tasks = parcels, notes, tasks

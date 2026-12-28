@@ -32,4 +32,51 @@ add_note:
     until:
       selector:
         date:
+    who:
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    ask:
+      default: true
+      selector:
+        boolean:
+    choices:
+      selector:
+        text:
+          multiple: true
+add_task:
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    who:
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    day:
+      selector:
+        date:
+    every:
+      selector:
+        select:
+          translation_key: every
+          options:
+            - day
+            - week
+            - weeks
+            - month
+    turn:
+      selector:
+        boolean:
+    high:
+      selector:
+        boolean:
+    note:
+      selector:
+        text:
+          multiline: true
 get_overview:

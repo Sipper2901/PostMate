@@ -1,4 +1,4 @@
-"""Pakker på vej, pakker der kan hentes, og den næste tømmedag."""
+"""Pakker på vej, pakker der kan hentes, den næste tømmedag og opgaver."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: PostMateEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     mate = entry.runtime_data
-    async_add_entities([Coming(mate, "coming"), Ready(mate, "ready"), Waste(mate, "waste")])
+    async_add_entities(
+        [Coming(mate, "coming"), Ready(mate, "ready"), Waste(mate, "waste"), Tasks(mate, "tasks")]
+    )
 
 
 class Coming(PostMateEntity, SensorEntity):
@@ -60,3 +62,27 @@ class Waste(PostMateEntity, SensorEntity):
         row = self._next()
         out = row is not None and row["day"] in self.mate.book.out
         return {"types": row["what"] if row else [], "out": out}
+
+
+class Tasks(PostMateEntity, SensorEntity):
+    """Opgaver, der ikke er lavet. Kan bruges i automatiseringer."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> int:
+        return sum(not task["done"] for task in self.mate.book.tasks.values())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        due, today = self.mate.due(), self.mate.today.isoformat()
+        people: dict[str, int] = {}
+        for task in self.mate.book.tasks.values():
+            for who in self.mate.turn(task) if not task["done"] else ():
+                people[who] = people.get(who, 0) + 1
+        return {
+            "due": len(due),
+            "overdue": sum(task["day"] < today for task in due),
+            "names": [task["text"] for task in due],
+            "people": people,
+        }
