@@ -46,6 +46,15 @@ Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Fur
 
 Only e-mails that mention a carrier are read. Links in e-mails are never used, as they can be fake.
 
+## Together with the other Mate apps
+
+- 🏠 **Home today.** Tasks from [FixMate](https://github.com/Sipper2901/FixMate), dinner from [MenuMate](https://github.com/Sipper2901/MenuMate), cheap power and machines from [WattMate](https://github.com/Sipper2901/WattMate), prints from [PrintMate](https://github.com/Sipper2901/PrintMate) and orders from [BarMate](https://github.com/Sipper2901/BarMate) on one card and in the morning message.
+- 📦 **What was in the parcel?** Once it is delivered, pass it on as filament, a bottle or a new thing.
+- 🎉 **Guests tonight.** One tap and [MenuMate](https://github.com/Sipper2901/MenuMate) plans the food.
+- 🧊 **[RoomMate](https://github.com/Sipper2901/RoomMate)** shows the bin that needs to go out.
+
+You don't need the other apps. If one isn't installed, anything that belongs to it isn't shown at all.
+
 ## Installation
 
 1. Open Marketplace (formerly HACS) in Home Assistant, tap the three dots and choose **Custom repositories**.

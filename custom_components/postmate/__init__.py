@@ -71,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PostMateEntry) -> bool:
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
     hass.data[DOMAIN]["mate"] = mate
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    mate.join()
     mate.tell()  # skærme, der allerede er åbne, får alt nu
     return True
 
@@ -139,6 +140,16 @@ async def _out(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _place(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.place(data["id"], mate.today)
+    await mate.changed()
+
+
+async def _guests(mate: PostMate, data: dict[str, Any]) -> None:
+    if not await mate.guests():
+        raise BookError("guests")
+
+
 async def _settings(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.set_settings(data["settings"])
     await mate.changed()
@@ -178,6 +189,8 @@ ACTIONS: dict[str, Action] = {
     "note": _note,
     "remove_note": _remove_note,
     "out": _out,
+    "place": _place,
+    "guests": _guests,
     "settings": _settings,
     "import": _import,
     "suggest": _suggest,

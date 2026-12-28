@@ -5,22 +5,24 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
+from urllib.parse import quote, urlencode
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import carriers, sources, waste
+from . import carriers, mates, sources, waste
 from .book import Book, BookError, barcode
-from .const import OUT, SIGNAL, STORAGE_KEY, STORAGE_VERSION
+from .const import DOMAIN, OUT, PANEL_URL, SIGNAL, STORAGE_KEY, STORAGE_VERSION
 from .message import carrier_of, read_mail
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,8 +41,15 @@ SAY = {
     "parcel": ("Din pakke", "Your parcel"),
     "morning": ("I dag", "Today"),
     "collected": ("Tømmes i dag: {what}", "Collected today: {what}"),
+    "filament": ("Det er filament", "It's filament"),
+    "bottle": ("Det er en flaske", "It's a bottle"),
+    "new": ("Det er en ny ting", "It's a new thing"),
     "nothing": ("Der er ikke noget i kalenderen.", "There is nothing in the calendar."),
 }
+
+# En leveret pakke kan være noget til en af de andre apps
+UNPACK = {"printmate": "filament", "barmate": "bottle", "fixmate": "new"}
+LEVELS = {"now": 0, "today": 1, "running": 2, "info": 3}
 
 type PostMateEntry = ConfigEntry[PostMate]
 
@@ -65,6 +74,7 @@ class PostMate:
         self._shift = timedelta(seconds=random.randrange(600))  # ikke alle hjem på én gang
         self._bins_late = False
         self._http: Any = None
+        self._soon: CALLBACK_TYPE | None = None
 
     async def load(self) -> None:
         self.book = Book(await self.store.async_load())
@@ -76,6 +86,9 @@ class PostMate:
             self.hass.bus.async_listen("mobile_app_notification_action", self._pressed)
         )
         self.entry.async_on_unload(self.hass.bus.async_listen("imap_content", self._mail))
+        for signal in (mates.APPS, mates.NEWS):
+            self.entry.async_on_unload(async_dispatcher_connect(self.hass, signal, self._mates))
+        self.entry.async_on_unload(self._forget_mates)
         # Kalendere kan være langsomme og må ikke forsinke starten
         self.entry.async_create_background_task(self.hass, self._start(), "postmate fetch")
 
@@ -114,6 +127,89 @@ class PostMate:
     @callback
     def tell(self) -> None:
         async_dispatcher_send(self.hass, SIGNAL)
+        mates.news(self.hass, DOMAIN)
+
+    # --- de andre Mate-apps ----------------------------------------------------------------
+
+    @callback
+    def join(self) -> None:
+        self.entry.async_on_unload(
+            mates.join(self.hass, DOMAIN, "PostMate", f"/{PANEL_URL}", today=self.for_today)
+        )
+
+    @callback
+    def _mates(self, domain: str = "") -> None:
+        """Noget er nyt i en anden app. Flere nyheder lige efter hinanden bliver til én."""
+        if domain == DOMAIN or self._soon:
+            return
+
+        @callback
+        def send(_now: datetime) -> None:
+            self._soon = None
+            async_dispatcher_send(self.hass, SIGNAL)
+
+        self._soon = async_call_later(self.hass, 1, send)
+
+    @callback
+    def _forget_mates(self) -> None:
+        if self._soon:
+            self._soon()
+            self._soon = None
+
+    def for_today(self) -> list[dict[str, Any]]:
+        """Affald og pakker til de andre apps. Koder kommer aldrig med."""
+        rows = []
+        tomorrow = (self.today + timedelta(days=1)).isoformat()
+        for row in self.waste():
+            if row["day"] == tomorrow and tomorrow not in self.book.out:
+                what = ", ".join(row["what"])
+                rows.append({"id": "waste", "icon": "🗑️", "text": self.say("waste", what=what)})
+        icons = {"at_pickup_point": "📦", "out_for_delivery": "🚚"}
+        for row in self.parcels():
+            if icon := icons.get(row["status"]):
+                name = row["name"] or row["carrier"] or self.say("parcel")
+                text = self.say(row["status"], name=name)
+                rows.append({"id": row["id"], "icon": icon, "text": text})
+        return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
+
+    def overview(self) -> list[dict[str, Any]]:
+        """Det, de andre apps har til i dag, med det vigtigste først."""
+        if not self.book.settings["overview"]:
+            return []
+        rows = []
+        for app, found in mates.ask(self.hass, "today", DOMAIN).items():
+            for row in found:
+                if row.get("text"):
+                    keep = ("icon", "text", "note", "when", "url", "entity")
+                    level = row.get("level") if row.get("level") in LEVELS else "info"
+                    data = {k: row.get(k) or "" for k in keep}
+                    rows.append(
+                        {**data, "id": f"{app}:{row.get('id')}", "app": app, "level": level}
+                    )
+        return sorted(rows, key=lambda r: (LEVELS[r["level"]], r["when"] or "9999"))[:30]
+
+    def unpack(self, parcel: Mapping[str, Any]) -> list[dict[str, str]]:
+        """Hvor en leveret pakke kan høre til: kun de apps, der er her."""
+        here = mates.apps(self.hass, DOMAIN)
+        found = []
+        for app, kind in UNPACK.items():
+            if app in here:
+                new = {"new": parcel["name"] or ""}
+                if app == "fixmate" and parcel.get("from"):
+                    new["shop"] = parcel["from"]
+                url = f"{here[app]['url']}?{urlencode(new, quote_via=quote)}"
+                found.append({"app": app, "kind": kind, "url": url})
+        return found
+
+    async def guests(self) -> bool:
+        """Gæsteknappen: MenuMate laver resten. Det tager lidt tid, så der bliver ikke ventet."""
+        if not mates.has(self.hass, "menumate", "guests"):
+            return False
+        job = self.entry.async_create_background_task(
+            self.hass, mates.call(self.hass, "menumate", "guests", {}), "postmate guests"
+        )
+        done, _ = await asyncio.wait({job}, timeout=2)
+        return not done or job.result() is not None
 
     # --- hent ------------------------------------------------------------------------------
 
@@ -296,6 +392,7 @@ class PostMate:
         return [
             {"day": day, "what": list(dict.fromkeys(w for w in what if w))}
             for day, what in sorted(days.items())
+            if any(what)  # en aftale uden navn siger ikke noget
         ]
 
     def events(self) -> list[dict[str, Any]]:
@@ -318,9 +415,18 @@ class PostMate:
 
     def public(self) -> dict[str, Any]:
         weather = self.hass.states.get(self.book.settings["weather"] or "weather.-")
+        parcels = [
+            {**p, "unpack": self.unpack(p)}
+            if p["status"] == "delivered" and p["id"] not in self.book.placed
+            else p
+            for p in self.parcels()
+        ]
         return {
             "today": self.today.isoformat(),
-            "parcels": self.parcels(),
+            "mates": mates.apps(self.hass, DOMAIN),
+            "overview": self.overview(),
+            "can_guests": mates.has(self.hass, "menumate", "guests"),
+            "parcels": parcels,
             "waste": [{**row, "out": row["day"] in self.book.out} for row in self.waste()[:12]],
             "events": self.events(),
             "notes": [{"id": k, **n} for k, n in self.book.notes.items()],
@@ -409,7 +515,12 @@ class PostMate:
             text = " · ".join(x for x in (row["carrier"], row["place"]) if x)
             title = self.say(row["status"], name=name)
             phones = self.phones_of(row["who"])
-            await self._push(title, text or "PostMate", f"postmate-{row['id']}", phones=phones)
+            actions = [
+                {"action": "URI", "title": self.say(x["kind"]), "uri": x["url"]}
+                for x in (self.unpack(row) if row["status"] == "delivered" else [])
+            ]
+            tag = f"postmate-{row['id']}"
+            await self._push(title, text or "PostMate", tag, actions, phones)
         if learned or (self.book.known, self.book.settings["ready"]) != before:
             await self.store.async_save(self.book.dump())
 
@@ -470,6 +581,10 @@ class PostMate:
                 if row["status"] == status:
                     name = row["name"] or row["carrier"] or self.say("parcel")
                     rows.append(f"{icon} {self.say(status, name=name)}")
+        for row in self.overview():
+            if row["level"] != "running":
+                note = f" ({row['note']})" if row["note"] else ""
+                rows.append(f"{row['icon']} {row['text']}{note}".strip())
         text = "\n".join(rows[:15]) or self.say("nothing")
         await self._push(self.say("morning"), text, "postmate-morning", phones=[phone])
 
