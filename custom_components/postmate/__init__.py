@@ -34,7 +34,7 @@ from .coordinator import PostMate, PostMateEntry
 from .message import read
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "todo"]
 FRONTEND = Path(__file__).parent / "frontend"
 
 
@@ -126,12 +126,46 @@ async def _remove_parcel(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _note(mate: PostMate, data: dict[str, Any]) -> None:
-    mate.book.add_note(data["text"], data.get("until"))
-    await mate.changed()
+    await mate.add_note(data, data["by"])
+
+
+async def _answer(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.answer(data["id"], data.get("who") or data["by"], data["text"])
+
+
+async def _ask_again(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.ask(data["id"])
 
 
 async def _remove_note(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.remove_note(data["id"])
+    await mate.changed()
+
+
+async def _task(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"ids": await mate.save_task(data["task"], data["by"])}
+
+
+async def _move_task(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.move_task(data["id"], data["status"], data["by"])
+
+
+async def _undo_task(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.undo_task(data["id"])
+    await mate.changed()
+
+
+async def _take_task(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.take_task(data["id"], data["by"])
+    await mate.changed()
+
+
+async def _task_word(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.add_word(data["id"], data["text"], data["by"])
+
+
+async def _remove_task(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_task(data["id"])
     await mate.changed()
 
 
@@ -148,6 +182,10 @@ async def _place(mate: PostMate, data: dict[str, Any]) -> None:
 async def _guests(mate: PostMate, data: dict[str, Any]) -> None:
     if not await mate.guests():
         raise BookError("guests")
+
+
+async def _dinner(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.set_dinner(data, data["by"])
 
 
 async def _settings(mate: PostMate, data: dict[str, Any]) -> None:
@@ -187,10 +225,19 @@ ACTIONS: dict[str, Action] = {
     "got_parcel": _got_parcel,
     "remove_parcel": _remove_parcel,
     "note": _note,
+    "answer": _answer,
+    "ask_again": _ask_again,
     "remove_note": _remove_note,
+    "task": _task,
+    "move_task": _move_task,
+    "undo_task": _undo_task,
+    "take_task": _take_task,
+    "task_word": _task_word,
+    "remove_task": _remove_task,
     "out": _out,
     "place": _place,
     "guests": _guests,
+    "dinner": _dinner,
     "settings": _settings,
     "import": _import,
     "suggest": _suggest,
@@ -220,7 +267,9 @@ async def ws_do(
         connection.send_error(msg["id"], "admin", "Only administrators can change this")
         return
     try:
-        result = await ACTIONS[msg["action"]](mate, msg["data"])
+        result = await ACTIONS[msg["action"]](
+            mate, {**msg["data"], "by": mate.person(connection.user.id)}
+        )
     except BookError as err:
         connection.send_error(msg["id"], str(err), str(err))
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -285,7 +334,14 @@ class BackupView(HomeAssistantView):
         except (KeyError, TypeError, ValueError, RecursionError):
             return self.json_message("backup", 400)
         mate.seen = book
-        return self.json({"made": made, "parcels": len(book.parcels), "notes": len(book.notes)})
+        return self.json(
+            {
+                "made": made,
+                "parcels": len(book.parcels),
+                "notes": len(book.notes),
+                "tasks": len(book.tasks),
+            }
+        )
 
 
 # ---- handlinger ----
@@ -310,10 +366,18 @@ def _register_services(hass: HomeAssistant) -> None:
     async def add_note(call: ServiceCall) -> None:
         until = call.data.get("until")
         try:
-            mate().book.add_note(call.data["text"], until and until.isoformat())
+            raw = {**call.data, "to": call.data.get("who"), "until": until and until.isoformat()}
+            await mate().add_note(raw, mate().person(call.context.user_id))
         except BookError as err:
             raise refuse(err) from err
-        await mate().changed()
+
+    async def add_task(call: ServiceCall) -> None:
+        day = call.data.get("day")
+        raw = {**call.data, "day": day and day.isoformat()}
+        try:
+            await mate().save_task(raw, mate().person(call.context.user_id))
+        except BookError as err:
+            raise refuse(err) from err
 
     async def get_overview(call: ServiceCall) -> ServiceResponse:
         """Alt på skærmen, men uden koder til pakkerne."""
@@ -324,6 +388,7 @@ def _register_services(hass: HomeAssistant) -> None:
             "waste": data["waste"],
             "events": data["events"],
             "notes": data["notes"],
+            "tasks": data["tasks"],
         }
 
     text = {vol.Optional(k): cv.string for k in ("number", "carrier", "place", "code")}
@@ -344,7 +409,31 @@ def _register_services(hass: HomeAssistant) -> None:
         DOMAIN,
         "add_note",
         add_note,
-        vol.Schema({vol.Required("text"): cv.string, vol.Optional("until"): cv.date}),
+        vol.Schema(
+            {
+                vol.Required("text"): cv.string,
+                vol.Optional("until"): cv.date,
+                vol.Optional("who"): cv.entity_ids,
+                vol.Optional("ask"): cv.boolean,
+                vol.Optional("choices"): vol.All(cv.ensure_list, [cv.string]),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "add_task",
+        add_task,
+        vol.Schema(
+            {
+                vol.Required("text"): cv.string,
+                vol.Optional("note"): cv.string,
+                vol.Optional("who"): cv.entity_ids,
+                vol.Optional("day"): cv.date,
+                vol.Optional("every"): vol.In(["day", "week", "weeks", "month"]),
+                vol.Optional("turn"): cv.boolean,
+                vol.Optional("high"): cv.boolean,
+            }
+        ),
     )
     hass.services.async_register(
         DOMAIN,

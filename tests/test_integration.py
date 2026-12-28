@@ -3,6 +3,7 @@
 import pytest
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
@@ -281,3 +282,19 @@ async def test_affald_uden_andre(hass, entry, hass_ws_client, aioclient_mock, fr
     assert (await ask(ws, "address", where))["error"]["code"] == "lookup"
     found = await ask(ws, "read", {"text": "GLS pakke 12345678901"})
     assert found["result"]["carrier"] == "GLS"
+
+
+async def test_finder_selv_skraldespandene(hass, entry, hass_ws_client) -> None:
+    """Sensorer fra Waste Collection Schedule bliver budt til med ét tryk."""
+    hass.states.async_remove("calendar.affald")
+    registry = er.async_get(hass)
+    for name, day in (("Restaffald", "2027-01-05"), ("Glas", "2027-01-12")):
+        row = registry.async_get_or_create(
+            "sensor", "waste_collection_schedule", name, suggested_object_id=f"affald_{name}"
+        )
+        hass.states.async_set(row.entity_id, "om 3 dage", {day: name})
+    hass.states.async_set("sensor.waste_bin_fill", "40", {"unit_of_measurement": "%"})
+    ws = await hass_ws_client(hass)
+    auto = (await ask(ws, "suggest"))["result"]["auto"]
+    assert auto["ids"] == ["sensor.affald_restaffald", "sensor.affald_glas"]
+    assert auto["days"] == [["2027-01-05", "Restaffald"], ["2027-01-12", "Glas"]]

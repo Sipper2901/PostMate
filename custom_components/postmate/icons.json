@@ -9,6 +9,14 @@
       },
       "waste": {
         "default": "mdi:trash-can-outline"
+      },
+      "tasks": {
+        "default": "mdi:checkbox-marked-circle-outline"
+      }
+    },
+    "todo": {
+      "tasks": {
+        "default": "mdi:checkbox-marked-circle-outline"
       }
     }
   },
@@ -21,6 +29,9 @@
     },
     "get_overview": {
       "service": "mdi:view-dashboard-outline"
+    },
+    "add_task": {
+      "service": "mdi:checkbox-marked-circle-plus-outline"
     }
   }
 }

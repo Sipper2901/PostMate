@@ -18,6 +18,9 @@
 - 📋 **Indsæt beskeden fra fragtfirmaet**, så finder PostMate firma, nummer, sted og kode.
 - 🔑 **Koder er skjult**, til man trykker, så gæster ikke ser dem.
 - 📌 **Opslag** til dem derhjemme.
+- 💬 **Spørg nogen på deres telefon.** Skriv et opslag, vælg personen, og få svaret tilbage på tavlen. De kan svare med ét tryk eller skrive selv.
+- ☑️ **Opgaver til hinanden.** Giv en opgave til en eller flere, sæt en dag på, og lad den gentage sig eller gå på skift. Tavlen viser, hvad der mangler, er i gang og er lavet. Den er også en huskeliste i Home Assistant og et eget kort.
+- 🎨 **Din egen opslagstavle.** Kork med nåle, whiteboard med magneter, kridttavle, filt, træ, skifer eller en tørresnor med klemmer. Vælg også papir, farver og skrift.
 - 🖥️ **Gangskærm:** stort ur, fuld skærm, mørk om natten. Skærmen husker det selv efter en genstart.
 - ☔ **Vejret**, og hvornår det begynder at regne.
 - 🔔 **Beskeder på telefonen:** spande aftenen før, pakker der flytter sig, og dagens overblik om morgenen.
@@ -27,7 +30,7 @@
 
 | | Kilde |
 |---|---|
-| Affald | PostMate henter selv tømmedage i 43 danske kommuner, se listen herunder |
+| Affald | PostMate henter selv tømmedage i 43 danske kommuner, se listen herunder. Tryk på tandhjulet og *Skraldespande*, så viser den vej for vej |
 | Affald alle andre steder | Din egen plan, fx restaffald hver 2. torsdag. Den virker i hele verden. Eller en kalender i Home Assistant, også et kalenderlink (ics) med Home Assistants egen Fjernkalender |
 | Aftaler | Alle kalendere i Home Assistant: Google, iCloud, CalDAV, Outlook, lokale osv. |
 | PostNord, GLS, Danske Fragtmænd, Budbee | PostMate følger dem selv med pakkenummeret. Ingen konto |
@@ -49,6 +52,7 @@ Kun mails, der nævner et fragtfirma, bliver læst. Links i mails bliver aldrig 
 ## Sammen med de andre Mate-apps
 
 - 🏠 **Hjemmet i dag.** Opgaver fra [FixMate](https://github.com/Sipper2901/FixMate), aftensmad fra [MenuMate](https://github.com/Sipper2901/MenuMate), billig strøm og maskiner fra [WattMate](https://github.com/Sipper2901/WattMate), prints fra [PrintMate](https://github.com/Sipper2901/PrintMate) og bestillinger fra [BarMate](https://github.com/Sipper2901/BarMate) samlet på ét kort og i morgenbeskeden.
+- 👩‍🍳 **Hvem laver mad?** Med [MenuMate](https://github.com/Sipper2901/MenuMate) kan I vælge, hvem der har aftensmaden. Den, der har den, kan vælge en anden ret eller skrive et ønske, og det kommer med i MenuMate. Det er slået fra, til du vælger det under tandhjulet.
 - 📦 **Hvad var der i pakken?** Når den er leveret, kan du sende den videre som filament, en flaske eller en ny ting.
 - 🎉 **Gæster i aften.** Ét tryk, så planlægger [MenuMate](https://github.com/Sipper2901/MenuMate) maden.
 - 🧊 **[RoomMate](https://github.com/Sipper2901/RoomMate)** viser skraldespanden, der skal ud.
@@ -70,7 +74,8 @@ Der er også et kort til dine dashboards. Det hedder **PostMate**.
 | Handling | Hvad den gør |
 |---|---|
 | `postmate.add_parcel` | Sætter en pakke på skærmen. `name`, og valgfrit `number`, `carrier`, `place`, `code`, `day` og `who` (en person) |
-| `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag |
+| `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag. Med `who` kommer det på deres telefon, og med `ask` bliver de bedt om at svare. `choices` er knapperne |
+| `postmate.add_task` | Laver en opgave. `text`, og valgfrit `who`, `day`, `every`, `turn`, `high` og `note` |
 | `postmate.get_overview` | Svarer med pakker, affald, aftaler og opslag. Koder er ikke med |
 
 Der er også sensorer for pakker på vej, pakker klar til afhentning og næste tømning.

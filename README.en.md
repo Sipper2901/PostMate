@@ -18,6 +18,9 @@
 - 📋 **Paste the message from the carrier**, and PostMate finds the carrier, number, place and code.
 - 🔑 **Codes are hidden** until tapped, so visitors don't see them.
 - 📌 **Notes** to the others at home.
+- 💬 **Ask someone on their phone.** Write a note, choose the person, and get the answer back on the board. They can answer with one tap or write their own.
+- ☑️ **Tasks for each other.** Give a task to one or more people, set a day, and let it repeat or take turns. The board shows what is left, in progress and done. It is also a to-do list in Home Assistant and a card of its own.
+- 🎨 **Your own notice board.** Cork with pins, a whiteboard with magnets, a chalkboard, felt, wood, slate or a line with clips. Choose paper, colours and handwriting too.
 - 🖥️ **Hallway screen:** a large clock, full screen, dark at night. The screen remembers it after a restart.
 - ☔ **The weather**, and when it starts to rain.
 - 🔔 **Messages on your phone:** bins the evening before, parcels that move, and an overview of the day in the morning.
@@ -49,6 +52,7 @@ Only e-mails that mention a carrier are read. Links in e-mails are never used, a
 ## Together with the other Mate apps
 
 - 🏠 **Home today.** Tasks from [FixMate](https://github.com/Sipper2901/FixMate), dinner from [MenuMate](https://github.com/Sipper2901/MenuMate), cheap power and machines from [WattMate](https://github.com/Sipper2901/WattMate), prints from [PrintMate](https://github.com/Sipper2901/PrintMate) and orders from [BarMate](https://github.com/Sipper2901/BarMate) on one card and in the morning message.
+- 👩‍🍳 **Who is cooking?** With [MenuMate](https://github.com/Sipper2901/MenuMate) you can choose who has dinner. Whoever has it can pick another dish or write a wish, and MenuMate follows. It is off until you choose it under the cog.
 - 📦 **What was in the parcel?** Once it is delivered, pass it on as filament, a bottle or a new thing.
 - 🎉 **Guests tonight.** One tap and [MenuMate](https://github.com/Sipper2901/MenuMate) plans the food.
 - 🧊 **[RoomMate](https://github.com/Sipper2901/RoomMate)** shows the bin that needs to go out.
@@ -70,7 +74,8 @@ There is also a card for your dashboards. It is called **PostMate**.
 | Action | What it does |
 |---|---|
 | `postmate.add_parcel` | Puts a parcel on the screen. `name`, and optional `number`, `carrier`, `place`, `code`, `day` and `who` (a person) |
-| `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day |
+| `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day. With `who` it goes to their phone, and with `ask` they are asked to answer. `choices` are the buttons |
+| `postmate.add_task` | Creates a task. `text`, and optional `who`, `day`, `every`, `turn`, `high` and `note` |
 | `postmate.get_overview` | Answers with parcels, waste, events and notes. Codes are not included |
 
 There are also sensors for parcels coming, parcels ready to collect and the next waste collection.

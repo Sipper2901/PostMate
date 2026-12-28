@@ -94,7 +94,7 @@ def test_hentet_selv_og_leveret_uden_dato() -> None:
 def test_noter_og_spande() -> None:
     book = Book()
     book.add_note(" Husk   nøgler ")
-    book.add_note("Kun i dag", "2026-12-28")
+    book.add_note({"text": "Kun i dag", "until": "2026-12-28"})
     book.put_out("2026-12-28")
     book.put_out("2026-12-29")
     book.put_out("2026-12-29", False)
@@ -128,7 +128,7 @@ def test_backup() -> None:
     book = Book()
     key = book.save_parcel({"name": "Sko", "number": "A1", "url": "javascript:x"}, DAY)
     assert book.parcels[key]["url"] == ""
-    book.add_note("Hej", "2027-01-01")
+    book.add_note({"text": "Hej", "until": "2027-01-01"})
     book.put_out("2026-12-29")
     book.set_settings({"calendars": [{"id": "calendar.a", "color": "x"}], "waste_hour": ""})
     copy = Book.restore(book.dump(), DAY)
