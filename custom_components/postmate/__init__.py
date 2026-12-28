@@ -31,6 +31,7 @@ from homeassistant.util import dt as dt_util
 from .book import Book, BookError
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import PostMate, PostMateEntry
+from .message import read
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor"]
@@ -141,7 +142,7 @@ async def _out(mate: PostMate, data: dict[str, Any]) -> None:
 async def _settings(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.set_settings(data["settings"])
     await mate.changed()
-    await mate.fetch()
+    await mate.refresh()
 
 
 async def _import(mate: PostMate, data: dict[str, Any]) -> None:
@@ -152,6 +153,14 @@ async def _import(mate: PostMate, data: dict[str, Any]) -> None:
 
 async def _suggest(mate: PostMate, data: dict[str, Any]) -> Any:
     return mate.suggest()
+
+
+async def _address(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"found": await mate.find_address(data)}
+
+
+async def _read(mate: PostMate, data: dict[str, Any]) -> Any:
+    return read(str(data["text"])[:5000])
 
 
 async def _trackers(mate: PostMate, data: dict[str, Any]) -> Any:
@@ -172,10 +181,12 @@ ACTIONS: dict[str, Action] = {
     "settings": _settings,
     "import": _import,
     "suggest": _suggest,
+    "address": _address,
+    "read": _read,
     "trackers": _trackers,
     "test": _test,
 }
-ADMIN = ("settings", "import", "suggest", "test")
+ADMIN = ("settings", "import", "suggest", "address", "test")
 
 
 @websocket_api.websocket_command(
@@ -307,7 +318,14 @@ def _register_services(hass: HomeAssistant) -> None:
         DOMAIN,
         "add_parcel",
         add_parcel,
-        vol.Schema({vol.Required("name"): cv.string, **text, vol.Optional("day"): cv.date}),
+        vol.Schema(
+            {
+                vol.Required("name"): cv.string,
+                **text,
+                vol.Optional("day"): cv.date,
+                vol.Optional("who"): cv.entity_id,
+            }
+        ),
     )
     hass.services.async_register(
         DOMAIN,

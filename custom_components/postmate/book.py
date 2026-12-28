@@ -10,13 +10,17 @@ from datetime import date, timedelta
 from typing import Any
 
 from .sources import STATUSES
+from .waste import TOWNS
 
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
+MAIL_ORDER = ("registered", "in_transit", "out_for_delivery", "at_pickup_point", "delivered")
 ROW_ID = re.compile(r"^[0-9a-f]{12}$")
 COLOR = re.compile(r"^#[0-9a-f]{6}$")
 SETTINGS: dict[str, Any] = {
     "waste": [], "calendars": [], "weather": "", "phones": [], "waste_hour": 19, "morning": None,
     "parcels": True, "days": 7, "hide": True, "ready": False,
+    # {town, id, name} hos kommunens selskab, egne tømmeplaner, mailkonti og hvem der har hvad
+    "address": None, "plans": [], "mails": [], "people": [], "track": True,
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
 
@@ -50,8 +54,36 @@ def _whole(value: Any, low: int, top: int) -> int | None:
     return number
 
 
+def _who(value: Any) -> str:
+    who = str(value or "")
+    return who if re.fullmatch(r"person\.[a-z0-9_]{1,200}", who) else ""
+
+
 def barcode(number: Any) -> str:
     return re.sub(r"\W", "", str(number or "")).upper()
+
+
+def _some(value: Any) -> list[Any]:
+    if not isinstance(value, list):
+        raise BookError("invalid")
+    return value[:MAX_CALENDARS]
+
+
+def _address(raw: Any) -> dict[str, str] | None:
+    if not raw:
+        return None
+    if raw["town"] not in TOWNS or not raw["id"]:
+        raise BookError("address")
+    return {"town": raw["town"], "id": str(raw["id"])[:120], "name": _text(raw["name"], 120)}
+
+
+def _plan(raw: Mapping[str, Any]) -> dict[str, Any]:
+    name, start, weeks = _text(raw["name"]), _day(raw["start"]), _whole(raw["weeks"], 0, 52)
+    if not name:
+        raise BookError("plan")
+    if start is None or weeks is None:
+        raise BookError("date")
+    return {"name": name, "start": start, "weeks": weeks}
 
 
 def new_id() -> str:
@@ -68,6 +100,8 @@ class Book:
         self.out: list[str] = data.get("out") or []  # tømmedage, hvor spandene er stillet ud
         # Den seneste tilstand, vi har sagt til om: {stregkode: {status, day}}
         self.known: dict[str, dict[str, str]] = data.get("known") or {}
+        self.bins: dict[str, Any] = data.get("bins") or {}  # tømmedage hentet hos kommunen
+        self.mails: dict[str, str] = data.get("mails") or {}  # den sidst læste mail pr. konto
         self.settings: dict[str, Any] = {**SETTINGS, **(data.get("settings") or {})}
 
     def dump(self) -> dict[str, Any]:
@@ -76,6 +110,8 @@ class Book:
             "notes": self.notes,
             "out": self.out,
             "known": self.known,
+            "bins": self.bins,
+            "mails": self.mails,
             "settings": self.settings,
         }
 
@@ -108,6 +144,8 @@ class Book:
             "place": _text(raw.get("place"), 120),
             "code": _text(raw.get("code"), 40),
             "until": _day(raw.get("until")),
+            "who": _who(raw.get("who")),
+            "mail": bool(old.get("mail")),
             "url": url if url.startswith("https://") else "",
             "done": done or (today.isoformat() if status == "delivered" else None),
         }
@@ -144,13 +182,36 @@ class Book:
                 mine["done"] = row["delivered"] or today.isoformat()
         return changed
 
+    def from_mail(self, found: Mapping[str, str], who: str, today: date) -> bool:
+        """En mail om en pakke. Den kan kun føje til og flytte pakken frem, aldrig tilbage."""
+        code = barcode(found["number"])
+        mine = next((p for p in self.parcels.values() if barcode(p["number"]) == code), None)
+        if mine is None:
+            if found["status"] == "delivered":
+                return False  # en kvittering for noget, der allerede er kommet
+            key = self.save_parcel({**found, "who": who}, today)
+            self.parcels[key]["mail"] = True
+            return True
+        before = dict(mine)
+        for name in ("carrier", "name", "place", "code", "who"):
+            mine[name] = mine.get(name) or ({"who": who}.get(name) or found.get(name) or "")
+        old, new = mine["status"], found["status"]
+        if old not in MAIL_ORDER or MAIL_ORDER.index(new) > MAIL_ORDER.index(old):
+            mine["status"] = new
+            if new == "delivered":
+                mine["done"] = today.isoformat()
+        if mine != before:
+            mine["mail"] = True
+        return mine != before
+
     def remove_parcel(self, key: str) -> None:
         self.parcel(key)
         del self.parcels[key]
 
     def all_parcels(self, found: Iterable[Mapping[str, Any]], today: date) -> list[dict[str, Any]]:
         """Egne pakker og dem fra fragtfirmaerne som én liste. Leverede bliver der dagen ud."""
-        rows = {r["id"]: {**r, "own": None, "code": "", "until": None} for r in found}
+        empty = {"own": None, "code": "", "until": None, "who": "", "mail": False}
+        rows = {r["id"]: {**r, **empty} for r in found}
         for key, row in rows.items():
             if row["status"] == "delivered" and not row["delivered"]:
                 # Uden dato er den leveret den dag, vi så det. En, vi ikke kender, er gammel
@@ -164,6 +225,8 @@ class Book:
                 rows[code or key] = {
                     **{k: mine[k] for k in ("name", "carrier", "number", "status", "day")},
                     **{k: mine[k] for k in ("place", "code", "until", "url")},
+                    "who": mine.get("who", ""),
+                    "mail": mine.get("mail", False),
                     "from": "",
                     "to": "",
                     "delivered": mine["done"],
@@ -174,6 +237,7 @@ class Book:
                 continue
             # Fragtfirmaet kender tilstanden bedst, men navnet og koden er ens egne
             row.update(own=key, auto=True, code=mine["code"], until=mine["until"])
+            row.update(who=mine.get("who", ""), mail=mine.get("mail", False))
             row["name"] = mine["name"] or row["name"]
             row["place"] = row["place"] or mine["place"]
             row["day"] = row["day"] or mine["day"]
@@ -198,7 +262,8 @@ class Book:
                 continue
             self.known[row["id"]] = {"status": row["status"], "day": today.isoformat()}
             # Det, man selv har skrevet ind, og det, der allerede var leveret, er ikke nyt
-            if first or not row["auto"] or (old is None and row["status"] == "delivered"):
+            told = row["auto"] or row["mail"]
+            if first or not told or (old is None and row["status"] == "delivered"):
                 continue
             if row["status"] in TELL:
                 out.append(dict(row))
@@ -265,7 +330,19 @@ class Book:
                 new[name] = _whole(raw[name], 0, 23)
         if "days" in raw:
             new["days"] = _whole(raw["days"], 1, 31) or 7
-        for name in ("parcels", "hide"):
+        if "address" in raw:
+            new["address"] = _address(raw["address"])
+        if "plans" in raw:
+            new["plans"] = [_plan(p) for p in _some(raw["plans"])]
+        if "mails" in raw:
+            rows = _some(raw["mails"])
+            new["mails"] = [{"id": _text(m["id"]), "who": _who(m.get("who"))} for m in rows]
+        if "people" in raw:
+            rows = [
+                {"id": _who(p["id"]), "phone": _text(p["phone"], 255)} for p in _some(raw["people"])
+            ]
+            new["people"] = [p for p in rows if p["id"] and p["phone"]]
+        for name in ("parcels", "hide", "track"):
             if name in raw:
                 new[name] = bool(raw[name])
         self.settings = new
@@ -279,7 +356,8 @@ class Book:
                 if not ROW_ID.match(key):
                     raise BookError("backup")
                 row = book.parcels.pop(book.save_parcel({**parcel, "id": ""}, today))
-                book.parcels[key] = {**row, "done": _day(parcel["done"])}
+                mail = bool(parcel.get("mail"))
+                book.parcels[key] = {**row, "done": _day(parcel["done"]), "mail": mail}
             for key, note in raw.notes.items():
                 if not ROW_ID.match(key):
                     raise BookError("backup")

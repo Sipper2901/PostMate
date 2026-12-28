@@ -6,6 +6,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
+from custom_components.postmate.carriers import GLS
 from custom_components.postmate.const import DOMAIN
 
 EVENTS = {
@@ -186,3 +187,97 @@ async def test_backup_og_rettigheder(
     guest = await hass_ws_client(hass, hass_read_only_access_token)
     assert (await ask(guest, "settings", {"settings": {}}))["error"]["code"] == "admin"
     assert (await ask(guest, "note", {"text": "Fra gangen"}))["success"]
+
+
+async def test_foelger_selv_pakken(hass, entry, hass_ws_client, aioclient_mock, freezer) -> None:
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    mate.book.set_settings(
+        {
+            "phones": ["mobile_app_a", "mobile_app_b"],
+            "people": [{"id": "person.anna", "phone": "mobile_app_a"}],
+        }
+    )
+    anna = async_mock_service(hass, "notify", "mobile_app_a")
+    bo = async_mock_service(hass, "notify", "mobile_app_b")
+
+    def answer(info):
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(GLS, json={"tuStatus": [{"progressBar": {"statusInfo": info}}]})
+
+    answer("INTRANSIT")
+    parcel = {"name": "Sko", "number": "123", "carrier": "GLS", "who": "person.anna"}
+    assert (await ask(ws, "parcel", {"parcel": parcel}))["success"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert mate.parcels()[0]["status"] == "in_transit" and mate.parcels()[0]["auto"]
+    answer("DELIVEREDPS")
+    await mate.follow()
+    assert aioclient_mock.call_count == 0  # det er ikke tid endnu
+    freezer.tick(3000)
+    await mate.follow()
+    assert len(anna) == 1 and not bo and "Sko" in anna[0].data["title"]
+    # Et firma, der ikke svarer, bliver ladt i fred en time
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(GLS, status=503)
+    freezer.tick(3000)
+    await mate.follow()
+    freezer.tick(3000)
+    await mate.follow()
+    assert aioclient_mock.call_count == 1 and mate.parcels()[0]["status"] == "at_pickup_point"
+    await mate.good_morning()
+    assert "Sko" in anna[-1].data["message"] and "Sko" not in bo[-1].data["message"]
+
+
+async def test_mail(hass, entry, aioclient_mock) -> None:
+    mate = entry.runtime_data
+    aioclient_mock.get(GLS, status=404)
+    asked = []
+
+    async def fetch(call):
+        asked.append(call.data["uid"])
+        return {"text": "<p>Pakkenummer: 12345678901</p><p>Klar til afhentning</p>"}
+
+    hass.services.async_register("imap", "fetch", fetch, supports_response=SupportsResponse.ONLY)
+    mate.book.set_settings({"mails": [{"id": "konto", "who": "person.anna"}], "phones": ["p"]})
+    sent = async_mock_service(hass, "notify", "p")
+    await mate.check_parcels()
+
+    async def mail(uid, sender, account="konto"):
+        data = {"entry_id": account, "uid": uid, "sender": sender, "subject": "Hej", "text": "x"}
+        hass.bus.async_fire("imap_content", data)
+        await hass.async_block_till_done()
+
+    await mail("1", "ven@example.com")
+    await mail("2", "info@gls-group.eu", "fremmed")
+    assert not asked and not mate.book.parcels  # private mails bliver aldrig hentet
+    await mail("3", "info@gls-group.eu")
+    assert asked == ["3"] and mate.parcels()[0]["who"] == "person.anna" and len(sent) == 1
+    mate.book.remove_parcel(mate.parcels()[0]["own"])
+    await mail("3", "info@gls-group.eu")  # den samme igen efter en genstart
+    assert asked == ["3"] and not mate.book.parcels
+
+
+async def test_affald_uden_andre(hass, entry, hass_ws_client, aioclient_mock, freezer) -> None:
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    url = "https://portal-api.kredslob.dk/api/calendar/address/7"
+    loads = [{"date": "2027-01-02", "fractions": ["Rest"]}]
+    aioclient_mock.get(url, json=[{"plannedLoads": loads}])
+    settings = {
+        "address": {"town": "Aarhus", "id": "7", "name": "Testvej 1"},
+        "plans": [{"name": "Pap", "start": "2026-12-29", "weeks": 4}],
+    }
+    assert (await ask(ws, "settings", {"settings": settings}))["success"]
+    want = [("2026-12-29", ["Pap"]), ("2027-01-02", ["Rest"]), ("2027-01-26", ["Pap"])]
+    assert [(r["day"], r["what"]) for r in mate.waste()] == want
+    await mate.fetch()
+    assert aioclient_mock.call_count == 1  # to gange i døgnet er nok
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(url, status=500)
+    freezer.tick(50000)
+    await mate.fetch()
+    assert [(r["day"], r["what"]) for r in mate.waste()] == want  # de gamle dage bliver stående
+    assert mate.public()["late"] == ["bins"]
+    aioclient_mock.get("https://adressevaelger.dk/adresser/soeg", status=500)
+    where = {"town": "Aarhus", "post": "8000", "street": "Testvej", "number": "1"}
+    assert (await ask(ws, "address", where))["error"]["code"] == "lookup"
+    found = await ask(ws, "read", {"text": "GLS pakke 12345678901"})
+    assert found["result"]["carrier"] == "GLS"

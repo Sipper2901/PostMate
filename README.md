@@ -12,7 +12,9 @@
 
 - 🗑️ **Stil ud i aften.** Dagen før tømning står det øverst, hvilke spande der skal ud. Tryk *Sat ud*, så ved alle i huset det.
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
-- 📦 **Pakker** fra fragtfirmaernes integrationer og fra dig selv. Den samme pakke fra to steder bliver til én.
+- 📦 **Pakker uden andre integrationer.** Skriv nummeret, så følger PostMate selv pakken hos PostNord, GLS, Danske Fragtmænd og Budbee.
+- 📧 **Find pakker i mails.** Én mailkonto pr. person, så kommer pakkerne af sig selv, uanset fragtfirma.
+- 👥 **Flere personer.** Hver pakke har et navn, og kun den, den er til, får besked.
 - 📋 **Indsæt beskeden fra fragtfirmaet**, så finder PostMate firma, nummer, sted og kode.
 - 🔑 **Koder er skjult**, til man trykker, så gæster ikke ser dem.
 - 📌 **Opslag** til dem derhjemme.
@@ -25,18 +27,31 @@
 
 | | Kilde |
 |---|---|
-| Affald | En affaldskalender eller sensorer med datoer. Findes fx i [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule) |
+| Affald | PostMate henter selv tømmedage i 43 danske kommuner, se listen herunder |
+| Affald alle andre steder | Din egen plan, fx restaffald hver 2. torsdag. Den virker i hele verden. Eller en kalender i Home Assistant, også et kalenderlink (ics) med Home Assistants egen Fjernkalender |
 | Aftaler | Alle kalendere i Home Assistant: Google, iCloud, CalDAV, Outlook, lokale osv. |
-| Pakker | Integrationerne fra [ha-parcel-integrations](https://ha-parcel-integrations.github.io/), fx GLS, PostNord, DAO og Posten/Bring. Også Home Assistants egen 17TRACK. PostMate finder dem selv |
-| Pakker uden integration | Dem skriver eller indsætter du selv, og du retter selv status |
+| PostNord, GLS, Danske Fragtmænd, Budbee | PostMate følger dem selv med pakkenummeret. Ingen konto |
+| DAO, Bring, UPS, DHL og andre | Fra firmaets mails eller sms'er. Har du en integration fra [ha-parcel-integrations](https://ha-parcel-integrations.github.io/) eller 17TRACK, finder PostMate den selv |
 | Vejr | En vejr-enhed i Home Assistant |
+
+### Kommuner, PostMate selv henter fra
+
+Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Furesø, Gladsaxe, Greve, Gribskov, Guldborgsund, Halsnæs, Helsingør, Herlev, Hillerød, Holstebro, Horsens, Hvidovre, Høje-Taastrup, Hørsholm, Ishøj, Kalundborg, København, Køge, Lejre, Lemvig, Lolland, Lyngby-Taarbæk, Nordfyns, Næstved, Odsherred, Ringkøbing-Skjern, Roskilde, Rudersdal, Skive, Slagelse, Solrød, Stevns, Struer, Tårnby, Vallensbæk, Vejen.
+
+### Pakker fra mails
+
+1. Gå til **Indstillinger → Enheder og tjenester → Tilføj integration → IMAP**. Den følger med Home Assistant.
+2. Tilføj en konto for hver person. Gmail og iCloud kræver en app-adgangskode, som du laver hos dem.
+3. Sæt hak ved kontoen under tandhjulet i PostMate, og vælg, hvem den hører til.
+
+Kun mails, der nævner et fragtfirma, bliver læst. Links i mails bliver aldrig brugt, for de kan være falske.
 
 ## Installation
 
 1. Åbn Marketplace (tidligere HACS) i Home Assistant, tryk på de tre prikker, og vælg **Brugerdefinerede repositories**.
 2. Tilføj `https://github.com/Sipper2901/PostMate` som **Integration**, hent PostMate, og genstart. Kræver Home Assistant 2026.2 eller nyere.
 3. Gå til **Indstillinger → Enheder og tjenester → Tilføj integration**, og vælg **PostMate**.
-4. Åbn **PostMate** i menuen, tryk på tandhjulet, og vælg affald, kalendere, vejr og telefoner.
+4. Åbn **PostMate** i menuen, tryk på tandhjulet, og vælg affald, kalendere, mails, vejr og telefoner.
 5. Åbn PostMate på skærmen i entréen, og tryk på 🖥️ for gangskærmen. Krydset lukker den igen.
 
 Der er også et kort til dine dashboards. Det hedder **PostMate**.
@@ -45,7 +60,7 @@ Der er også et kort til dine dashboards. Det hedder **PostMate**.
 
 | Handling | Hvad den gør |
 |---|---|
-| `postmate.add_parcel` | Sætter en pakke på skærmen. `name`, og valgfrit `number`, `carrier`, `place`, `code` og `day` |
+| `postmate.add_parcel` | Sætter en pakke på skærmen. `name`, og valgfrit `number`, `carrier`, `place`, `code`, `day` og `who` (en person) |
 | `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag |
 | `postmate.get_overview` | Svarer med pakker, affald, aftaler og opslag. Koder er ikke med |
 
@@ -54,9 +69,13 @@ Der er også sensorer for pakker på vej, pakker klar til afhentning og næste t
 ## Godt at vide
 
 - **Alle, der er logget ind i Home Assistant, ser det samme.** Vælg kun kalendere, som hele huset må se. Koder er skjult på skærmen, men ikke låst.
-- **En indsat besked** bliver læst på din skærm og ikke sendt nogen steder. Tjek felterne, før du gemmer, for beskeder ser forskellige ud.
+- **En indsat besked** bliver læst i dit eget Home Assistant og ikke sendt andre steder. Tjek felterne, før du gemmer, for beskeder ser forskellige ud.
 - **Følg pakken** åbner fragtfirmaets side eller 17TRACK. Først når du trykker, bliver nummeret sendt derhen.
-- **Aftaler og vejr** hentes hvert kvarter. Pakker opdateres, når deres integration gør det.
+- **Når PostMate selv følger en pakke**, sendes kun nummeret, og kun til firmaet selv. Det kan slås fra. Den spørger ca. hvert 40. minut, og ikke om natten.
+- **Fragtfirmaer og kommuner kan ændre deres sider.** Så viser PostMate det, den vidste sidst, og siger til, hvis affald ikke svarer.
+- **Aftaler og vejr** hentes hvert kvarter, tømmedage to gange i døgnet.
 - **Skærmen holdes tændt**, hvor browseren tillader det. Det kræver normalt https. Ellers skal det slås til på tabletten.
 - Gangskærmen er mørk fra kl. 22 til 6.
 - Kun administratorer kan ændre indstillinger. Alle kan tilføje pakker og opslag.
+
+Tak til [ha-parcel-integrations og affalddk](THIRD_PARTY.md) for viden om, hvordan tjenesterne svarer.

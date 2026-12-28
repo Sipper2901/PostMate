@@ -89,6 +89,10 @@
         "day": {
           "name": "Dag",
           "description": "Hvornår den ventes."
+        },
+        "who": {
+          "name": "Til",
+          "description": "Personen, pakken er til. Vedkommende får beskeden."
         }
       }
     },

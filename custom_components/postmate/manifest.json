@@ -1,15 +1,15 @@
 {
   "domain": "postmate",
   "name": "PostMate",
-  "after_dependencies": ["calendar", "mobile_app", "seventeentrack", "weather"],
+  "after_dependencies": ["calendar", "imap", "mobile_app", "person", "seventeentrack", "weather"],
   "codeowners": ["@Sipper2901"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/Sipper2901/PostMate",
   "integration_type": "service",
-  "iot_class": "calculated",
+  "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Sipper2901/PostMate/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

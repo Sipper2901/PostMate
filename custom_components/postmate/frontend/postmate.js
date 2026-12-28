@@ -1,5 +1,5 @@
 // PostMates side, gangskærm og kort. Al data kommer fra Home Assistant; her bliver det kun vist.
-import { CARRIER_NAMES, readText, trackLink, wasteIcon } from "./read.js";
+import { CARRIER_NAMES, trackLink, wasteIcon } from "./read.js";
 import { TEXT, say } from "./text.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -83,6 +83,7 @@ h2 + .parcel, h2 + .hold .parcel { border-top: 0; }
 .parcel .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .parcel .t b, .parcel .t small { display: block; }
 .parcel .now { color: var(--po); font-weight: 600; }
+.who { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--po-soft); font-size: .8rem; font-weight: 400; }
 .hold .btn { margin: 0 0 10px 2.4rem; }
 .pin { font-size: 1.3rem; letter-spacing: .08em; font-weight: 700; }
 .post { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -90,6 +91,11 @@ h2 + .post { border-top: 0; }
 .post span { flex: 1; min-width: 0; white-space: pre-line; }
 .when { display: flex; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
 .when > small { flex: none; width: 6.5em; padding-top: 2px; }
+.plan, .mail { margin-top: 10px; padding: 4px 12px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.plan .btn { margin-top: 8px; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+summary::before { content: "▸"; margin-right: 8px; }
+details[open] > summary::before { content: "▾"; }
 .cal { display: flex; align-items: center; }
 .cal label.check { flex: 1; min-width: 0; }
 .cal input[type=color] { flex: none; width: 44px; height: 36px; border: 0; background: none; }
@@ -308,9 +314,13 @@ class Base extends HTMLElement {
     return `<section class="card"><h2><span>${this.t("later")}</span></h2>${rows || `<p class="sub">${this.t("quiet")}</p>`}</section>`;
   }
 
+  hasWaste(s) {
+    return s.waste.length || s.address || s.plans.length;
+  }
+
   wasteCard() {
     const { waste, settings } = this.data;
-    if (!settings.waste.length) return "";
+    if (!this.hasWaste(settings)) return "";
     return `<section class="card"><h2><span>${this.t("waste")}</span></h2>${waste.slice(0, 5).map((w) => `<div class="when"><small>${esc(this.dayName(w.day))}</small><div>${this.bins(w.what)}</div></div>`).join("") || `<p class="sub">${this.t("noWaste")}</p>`}</section>`;
   }
 
@@ -324,6 +334,11 @@ class Base extends HTMLElement {
     return `${this.dayName(p.day)} ${this.at(p.from)}${p.to && p.to !== p.from ? `–${this.at(p.to)}` : ""}`.trim();
   }
 
+  /** Navnet på den, pakken er til. */
+  who(id) {
+    return id ? ((this._hass.states[id] || {}).attributes || {}).friendly_name || "" : "";
+  }
+
   title(p) {
     return p.name || p.carrier || say(this.lang, "aParcel");
   }
@@ -331,7 +346,7 @@ class Base extends HTMLElement {
   parcel(p) {
     const more = [p.name ? p.carrier : "", p.status === "at_pickup_point" ? p.place : "", this.expected(p)].filter(Boolean).join(" · ");
     const shown = !this.data.settings.hide || (this.shown && this.shown === p.id);
-    return `<div class="hold"><button class="parcel" data-act="parcel" data-id="${esc(p.id)}"><span class="ico" aria-hidden="true">${ICONS[p.status]}</span><span class="t"><b>${esc(this.title(p))}</b><small class="${["at_pickup_point", "out_for_delivery"].includes(p.status) ? "now" : ""}">${this.t(`s_${p.status}`)}</small>${more ? `<small>${esc(more)}</small>` : ""}</span></button>
+    return `<div class="hold"><button class="parcel" data-act="parcel" data-id="${esc(p.id)}"><span class="ico" aria-hidden="true">${ICONS[p.status]}</span><span class="t"><b>${esc(this.title(p))}${this.who(p.who) ? ` <span class="who">${esc(this.who(p.who))}</span>` : ""}</b><small class="${["at_pickup_point", "out_for_delivery"].includes(p.status) ? "now" : ""}">${this.t(`s_${p.status}`)}</small>${more ? `<small>${esc(more)}</small>` : ""}</span></button>
       ${p.code && p.status === "at_pickup_point" ? `<button class="btn" data-act="code" data-id="${esc(p.id)}">${shown ? `<span class="pin">${esc(p.code)}</span>` : `🔑 ${this.t("showCode")}`}</button>` : ""}</div>`;
   }
 
@@ -353,8 +368,8 @@ class Base extends HTMLElement {
   board() {
     const { today, settings, late } = this.data;
     const set = settings.calendars.length;
-    const start = !set && !settings.waste.length;
-    return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
+    const start = !set && !this.hasWaste(settings);
+    return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => id === "bins" ? say(this.lang, "waste") : ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
       <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<button class="btn go" data-act="settings">${this.t("choose")}</button>` : ""}</section>` : ""}
         ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.parcelCard()}${this.noteCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
   }
@@ -476,7 +491,7 @@ class PostMatePanel extends Base {
   showParcel(p) {
     if (!p) return;
     const url = trackLink(p);
-    this.open(`${this.head(`${ICONS[p.status]} ${esc(this.title(p))}`)}<div class="facts"><b>${this.t(`s_${p.status}`)}</b><br>${[p.carrier, p.number, this.expected(p), p.place].filter(Boolean).map(esc).join("<br>")}${p.code ? `<br><span class="pin">🔑 ${this.t("codeIs", { code: p.code })}</span>` : ""}</div>
+    this.open(`${this.head(`${ICONS[p.status]} ${esc(this.title(p))}`)}<div class="facts"><b>${this.t(`s_${p.status}`)}</b><br>${[this.who(p.who), p.carrier, p.number, this.expected(p), p.place].filter(Boolean).map(esc).join("<br>")}${p.code ? `<br><span class="pin">🔑 ${this.t("codeIs", { code: p.code })}</span>` : ""}</div>
       <p class="err" role="alert"></p><div class="acts">${p.status === "delivered" ? "" : `<button class="btn go" data-act="got" data-id="${esc(p.id)}">${this.t("got")}</button>`}${url ? `<a class="btn" style="color:inherit;text-decoration:none;display:inline-flex;align-items:center" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${this.t("track")} ↗</a>` : ""}<button class="btn" data-act="edit-parcel" data-id="${esc(p.id)}">${this.t("edit")}</button>${p.own ? `<button class="btn bad" data-act="remove_parcel" data-id="${esc(p.own)}">${this.t("remove")}</button>` : ""}</div>`);
   }
 
@@ -491,19 +506,25 @@ class PostMatePanel extends Base {
       ${p.auto ? "" : `<label>${this.t("status")}<select name="status">${this.options(states.map((s) => [s, say(this.lang, `s_${s}`)]), p.status || "registered")}</select></label>`}
       <div class="two">${this.field("place", p.place, 'maxlength="120"')}${this.field("code", p.code, 'maxlength="40" autocomplete="off"')}</div>
       <div class="two">${this.field("day", p.day, 'type="date"')}${this.field("lastDay", p.until, 'type="date"')}</div>
+      ${this.personSelect("who", p.who ?? this.me())}
       <input type="hidden" name="url" value="${esc(p.url)}"><div id="follow"></div>
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="close">${this.t("cancel")}</button></div></form>`);
     const form = this.dialog.querySelector("form");
     const f = form.elements;
     if (f.paste) {
       f.paste.addEventListener("input", () => {
-        const found = readText(f.paste.value);
-        for (const [key, value] of Object.entries(found)) if (value) f[key].value = value;
+        clearTimeout(this.reading);
+        this.reading = setTimeout(async () => {
+          const text = f.paste.value;
+          const found = text.trim() && (await this.do("read", { text }));
+          if (!found || !form.isConnected || f.paste.value !== text) return;
+          for (const [key, value] of Object.entries(found)) if (value) f[key].value = value;
+        }, 300);
       });
     }
     this.onSave = async (data) => {
       const get = (k) => data.get(k) || "";
-      const parcel = { id: p.own || "", name: get("name"), carrier: get("carrier"), number: get("number"), status: get("status") || p.status, place: get("place"), code: get("code"), day: get("day"), until: get("lastDay"), url: get("url") };
+      const parcel = { id: p.own || "", name: get("name"), carrier: get("carrier"), number: get("number"), status: get("status") || p.status, place: get("place"), code: get("code"), day: get("day"), until: get("lastDay"), url: get("url"), who: get("who") };
       const answer = await this.do("parcel", { parcel, follow: get("follow") });
       if (!answer) return;
       this.dialog.close();
@@ -516,11 +537,27 @@ class PostMatePanel extends Base {
     if (form.isConnected && rows.length) place.innerHTML = `<label>${this.t("follow")}<select name="follow">${this.options([["", say(this.lang, "none")], ...rows.map((r) => [r, r.replaceAll("_", " ")])], "")}</select></label>`;
   }
 
+  people() {
+    return Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("person.")).map((s) => [s.entity_id, s.attributes.friendly_name || s.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
+  }
+
+  /** Den person i huset, der er logget ind her. */
+  me() {
+    const mine = Object.values(this._hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && s.attributes.user_id === (this._hass.user || {}).id);
+    return mine ? mine.entity_id : "";
+  }
+
+  personSelect(name, chosen) {
+    const rows = this.people();
+    if (chosen && !rows.some(([id]) => id === chosen)) rows.push([chosen, chosen]);
+    return rows.length ? `<label>👤 ${this.t("who")}<select name="${name}">${this.options([["", say(this.lang, "everyone")], ...rows], chosen || "")}</select></label>` : "";
+  }
+
   /** Også en, fragtfirmaet selv har fundet, kan man have i hånden, før firmaet siger det. */
   got(p) {
     if (!p) return Promise.resolve(null);
     if (p.own) return this.do("got_parcel", { id: p.own });
-    return this.do("parcel", { parcel: { name: p.name, carrier: p.carrier, number: p.number, status: "delivered" } });
+    return this.do("parcel", { parcel: { name: p.name, carrier: p.carrier, number: p.number, who: p.who, status: "delivered" } });
   }
 
   noteForm() {
@@ -550,6 +587,12 @@ class PostMatePanel extends Base {
     else if (act === "new-note") this.noteForm();
     else if (act === "remove_note" && this.armed(el)) this.do(act, { id });
     else if (act === "remove_parcel" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.dialog.close());
+    else if (act === "find-address") this.findAddress(el);
+    else if (act === "drop-address") {
+      this.place = null;
+      this.dialog.querySelector("#place").innerHTML = this.addressForm();
+    } else if (act === "new-plan") this.dialog.querySelector("#plans").insertAdjacentHTML("beforeend", this.planRow({ name: "", start: this.data.today, weeks: 2 }));
+    else if (act === "drop-plan") el.closest(".plan").remove();
     else if (act === "test") this.test(el);
     else if (act === "backup") this.backup();
     else if (act === "export") this.download("/api/postmate/backup");
@@ -636,7 +679,9 @@ class PostMatePanel extends Base {
     const found = await this.do("suggest");
     if (!found || !box.isConnected || !this.dialog.open) return;
     const s = this.data.settings;
-    const fresh = !s.waste.length && !s.calendars.length;
+    const fresh = !this.hasWaste(s) && !s.calendars.length;
+    this.place = s.address;
+    this.towns = found.towns;
     const mine = new Map(s.calendars.map((c) => [c.id, c.color]));
     const lost = (ids, rows) => ids.filter((id) => !rows.some((r) => r.id === id)).map((id) => ({ id, name: id }));
     // Det, der ligner affald, står øverst og er valgt fra start
@@ -647,17 +692,26 @@ class PostMatePanel extends Base {
     const check = (name, r, on) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(r.id)}" ${on ? "checked" : ""}><span>${esc(r.name)}</span></label>`;
     const phones = Object.keys((this._hass.services || {}).notify || {}).filter((n) => n.startsWith("mobile_app_"));
     for (const p of s.phones) if (!phones.includes(p)) phones.push(p);
+    for (const p of s.people) if (!phones.includes(p.phone)) phones.push(p.phone);
+    const nice = (p) => p.replace("mobile_app_", "").replaceAll("_", " ");
+    const mails = [...found.mails, ...lost(s.mails.map((m) => m.id), found.mails)];
     const hours = [["", say(this.lang, "never")], ...Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, "0")}:00`])];
     const sky = Object.values(this._hass.states).filter((x) => x.entity_id.startsWith("weather.")).map((x) => [x.entity_id, x.attributes.friendly_name || x.entity_id]);
     if (s.weather && !sky.some(([id]) => id === s.weather)) sky.push([s.weather, s.weather]);
     this.open(`${this.head(this.t("settings"))}<form>
-      <h3>🗑️ ${this.t("wasteFrom")}</h3>${bins.length ? `<div class="pick">${bins.map((r) => check("waste", r, fresh ? r.waste : s.waste.includes(r.id))).join("")}</div>` : ""}<small>${this.t("wasteHint")}</small>
+      <h3>🗑️ ${this.t("wasteFrom")}</h3>
+      <details ${s.address ? "open" : ""}><summary>${this.t("fromTown")}</summary><div id="place">${this.addressForm()}</div></details>
+      <details ${s.plans.length ? "open" : ""}><summary>${this.t("ownPlan")}</summary><small>${this.t("ownPlanHint")}</small><datalist id="bins">${this.t("kinds").split(", ").map((x) => `<option value="${x}"></option>`).join("")}</datalist><div id="plans">${s.plans.map((p) => this.planRow(p)).join("")}</div><button class="btn" type="button" data-act="new-plan" style="margin-top:8px">＋ ${this.t("addPlan")}</button></details>
+      <details ${s.waste.length || (fresh && bins.some((b) => b.waste)) ? "open" : ""}><summary>${this.t("fromCalendar")}</summary>${bins.length ? `<div class="pick">${bins.map((r) => check("waste", r, fresh ? r.waste : s.waste.includes(r.id))).join("")}</div>` : ""}<small>${this.t("wasteHint")}</small></details>
       <h3>📅 ${this.t("calendars")}</h3>${cals.length ? `<div class="pick">${cals.map((r, i) => `<div class="cal">${check("calendar", r, mine.has(r.id))}<input type="color" data-color="${esc(r.id)}" value="${esc(mine.get(r.id) || COLORS[i % COLORS.length])}" aria-label="${esc(r.name)}"></div>`).join("")}</div>` : `<p class="sub">${this.t("noCalendars")}</p>`}
       <div class="two"><label>${this.t("days")}<input name="days" type="number" min="1" max="31" value="${s.days}" required></label><label>${this.t("weather")}<select name="weather">${this.options([["", say(this.lang, "none")], ...sky], s.weather || (fresh && sky.length ? sky[0][0] : ""))}</select></label></div>
       <label class="check"><input type="checkbox" name="hide" ${s.hide ? "checked" : ""}>${this.t("hide")}</label><small>${this.t("hideHint")}</small>
-      <h3>🔔 ${this.t("phones")}</h3>${phones.map((p) => `<label class="check"><input type="checkbox" name="phone" value="${esc(p)}" ${s.phones.includes(p) ? "checked" : ""}>${esc(p.replace("mobile_app_", "").replaceAll("_", " "))}</label>`).join("") || `<p class="sub">${this.t("noPhones")}</p>`}
+      <h3>📦 ${this.t("parcels")}</h3><label class="check"><input type="checkbox" name="track" ${s.track ? "checked" : ""}>${this.t("trackSelf")}</label><small>${this.t("trackHint")}</small>
+      <details ${s.mails.length ? "open" : ""}><summary>${this.t("mails")}</summary><small>${this.t("mailsHint")}</small>${mails.map((m) => `<div class="mail">${check("mail", m, s.mails.some((x) => x.id === m.id))}${this.personSelect(`who-${m.id}`, (s.mails.find((x) => x.id === m.id) || {}).who)}</div>`).join("") || `<p class="sub">${this.t("noMails")}</p>`}</details>
+      <h3>🔔 ${this.t("phones")}</h3>${phones.map((p) => `<label class="check"><input type="checkbox" name="phone" value="${esc(p)}" ${s.phones.includes(p) ? "checked" : ""}>${esc(nice(p))}</label>`).join("") || `<p class="sub">${this.t("noPhones")}</p>`}
       <div class="two"><label>${this.t("wasteHour")}<select name="waste_hour">${this.options(hours, String(s.waste_hour ?? ""))}</select></label><label>${this.t("morning")}<select name="morning">${this.options(hours, String(s.morning ?? ""))}</select></label></div>
       <label class="check"><input type="checkbox" name="parcels" ${s.parcels ? "checked" : ""}>${this.t("tellParcels")}</label>
+      ${phones.length && this.people().length ? `<details ${s.people.length ? "open" : ""}><summary>${this.t("ownPhones")}</summary><small>${this.t("ownPhonesHint")}</small>${this.people().map(([id, name]) => `<label>👤 ${esc(name)}<select data-person="${esc(id)}">${this.options([["", say(this.lang, "none")], ...phones.map((p) => [p, nice(p)])], (s.people.find((x) => x.id === id) || {}).phone || "")}</select></label>`).join("")}</details>` : ""}
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="test">${this.t("test")}</button></div></form>
       <h3>${this.t("backup")}</h3><button class="btn" data-act="backup">💾 ${this.t("backupOpen")}</button>`);
     this.onSave = async (data, form) => {
@@ -665,12 +719,53 @@ class PostMatePanel extends Base {
     };
   }
 
+  addressForm() {
+    if (this.place) return `<div class="post"><span>✓ ${esc(this.place.name)}<br><small>${esc(this.place.town)}</small></span><button class="btn" type="button" data-act="drop-address">${this.t("change")}</button></div>`;
+    return `<small>${this.t("townHint")}</small><label>${this.t("town")}<select data-where="town">${this.options([["", say(this.lang, "none")], ...this.towns.map((x) => [x, x])], "")}</select></label>
+      <div class="two"><label>${this.t("street")}<input data-where="street" maxlength="80"></label><label>${this.t("houseNumber")}<input data-where="number" maxlength="10"></label></div>
+      <div class="two"><label>${this.t("post")}<input data-where="post" inputmode="numeric" maxlength="4"></label><button class="btn" type="button" data-act="find-address" style="align-self:end">🔍 ${this.t("find")}</button></div><div id="found" role="status"></div>`;
+  }
+
+  async findAddress(el) {
+    const box = this.dialog.querySelector("#place");
+    const where = Object.fromEntries([...box.querySelectorAll("[data-where]")].map((x) => [x.dataset.where, x.value.trim()]));
+    const out = box.querySelector("#found");
+    if (!where.town || !where.street || !where.post) {
+      out.textContent = say(this.lang, "fillAll");
+      return;
+    }
+    el.disabled = true;
+    out.textContent = say(this.lang, "loading");
+    this.note("");
+    const answer = await this.do("address", where);
+    if (!out.isConnected) return;
+    el.disabled = false;
+    out.textContent = answer && !answer.found.length ? say(this.lang, "noAddress") : "";
+    if (!answer || !answer.found.length) return;
+    out.innerHTML = `<label>${this.t("pickAddress")}<select><option value=""></option>${answer.found.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join("")}</select></label>`;
+    out.querySelector("select").addEventListener("change", (e) => {
+      if (e.target.value === "") return;
+      this.place = { town: where.town, ...answer.found[Number(e.target.value)] };
+      box.innerHTML = this.addressForm();
+    });
+  }
+
+  planRow(p) {
+    const often = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 26, 52];
+    if (!often.includes(p.weeks)) often.push(p.weeks);
+    const names = often.map((n) => [String(n), n > 1 ? say(this.lang, "everyWeeks", { n }) : say(this.lang, n ? "everyWeek" : "once")]);
+    return `<div class="plan"><label>${this.t("name")}<input data-plan="name" list="bins" maxlength="80" value="${esc(p.name)}"></label><div class="two"><label>${this.t("firstTime")}<input type="date" data-plan="start" value="${esc(p.start)}"></label><label>${this.t("often")}<select data-plan="weeks">${this.options(names, String(p.weeks))}</select></label></div><button class="btn bad" type="button" data-act="drop-plan">${this.t("remove")}</button></div>`;
+  }
+
   saveSettings(data, form) {
     const color = (id) => [...form.querySelectorAll("[data-color]")].find((x) => x.dataset.color === id).value;
     return this.do("settings", {
       settings: {
         waste: data.getAll("waste"), calendars: data.getAll("calendar").map((id) => ({ id, color: color(id) })), weather: data.get("weather"), days: data.get("days"),
-        waste_hour: data.get("waste_hour"), morning: data.get("morning"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"),
+        waste_hour: data.get("waste_hour"), morning: data.get("morning"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), track: data.has("track"),
+        address: this.place, mails: data.getAll("mail").map((id) => ({ id, who: data.get(`who-${id}`) || "" })),
+        plans: [...form.querySelectorAll(".plan")].map((row) => Object.fromEntries(["name", "start", "weeks"].map((k) => [k, row.querySelector(`[data-plan=${k}]`).value]))),
+        people: [...form.querySelectorAll("[data-person]")].map((x) => ({ id: x.dataset.person, phone: x.value })).filter((x) => x.phone),
       },
     });
   }

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import random
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -10,17 +12,21 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import sources
-from .book import Book, BookError
+from . import carriers, sources, waste
+from .book import Book, BookError, barcode
 from .const import OUT, SIGNAL, STORAGE_KEY, STORAGE_VERSION
+from .message import carrier_of, read_mail
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
+GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for hurtigt
+NIGHT = range(6)  # timer, hvor der ikke bliver spurgt
 SAY = {
     "waste": ("Stil ud i aften: {what}", "Put out tonight: {what}"),
     "waste_text": ("Den bliver tømt i morgen.", "It is collected tomorrow."),
@@ -50,6 +56,15 @@ class PostMate:
         self._late: set[str] = set()  # kalendere, der ikke svarede sidst
         self._track17: list[dict[str, Any]] = []
         self._rain: str | None = None
+        self._followed: dict[str, dict[str, Any]] = {}  # stregkode -> svar fra fragtfirmaet
+        self._due: dict[str, datetime] = {}  # hvornår en pakke skal slås op igen
+        self._pause: dict[str, tuple[datetime, int]] = {}  # firma -> (til, timer)
+        self._following = asyncio.Lock()
+        self._mailing = asyncio.Lock()
+        self._bins_due = dt_util.utcnow()
+        self._shift = timedelta(seconds=random.randrange(600))  # ikke alle hjem på én gang
+        self._bins_late = False
+        self._http: Any = None
 
     async def load(self) -> None:
         self.book = Book(await self.store.async_load())
@@ -60,8 +75,20 @@ class PostMate:
         self.entry.async_on_unload(
             self.hass.bus.async_listen("mobile_app_notification_action", self._pressed)
         )
+        self.entry.async_on_unload(self.hass.bus.async_listen("imap_content", self._mail))
         # Kalendere kan være langsomme og må ikke forsinke starten
-        self.entry.async_create_background_task(self.hass, self.fetch(), "postmate fetch")
+        self.entry.async_create_background_task(self.hass, self._start(), "postmate fetch")
+
+    async def _start(self) -> None:
+        await self.fetch()
+        await self.follow()
+
+    @property
+    def http(self) -> Any:
+        """Egen forbindelse, for nogle tjenester husker adressen i en cookie."""
+        if self._http is None:
+            self._http = async_create_clientsession(self.hass)
+        return self._http
 
     @property
     def now(self) -> datetime:
@@ -101,7 +128,14 @@ class PostMate:
             await self._fetch_calendar(calendar)
         await self._fetch_track17()
         await self._fetch_weather()
+        await self._fetch_bins()
         self.tell()
+
+    async def refresh(self) -> None:
+        """Efter nye indstillinger skal alt hentes nu, også når det lige har fejlet."""
+        self._bins_due, self._bins_late = self.now, False
+        await self.fetch()
+        await self.check_parcels()
 
     async def _ask(self, domain: str, service: str, data: dict[str, Any]) -> Any:
         try:
@@ -148,6 +182,84 @@ class PostMate:
             forecast = ((answer or {}).get(weather) or {}).get("forecast")
             self._rain = sources.rain(forecast, self.now)
 
+    async def _fetch_bins(self) -> None:
+        """Kommunens tømmedage to gange i døgnet. Går det galt, bliver de gamle stående."""
+        place = self.book.settings["address"]
+        if not place:
+            self.book.bins, self._bins_late = {}, False
+            return
+        fresh = self.book.bins.get("id") != place["id"]
+        if self.now < self._bins_due and not fresh and not self._bins_late:
+            return
+        if self._bins_late and self.now < self._bins_due:
+            return
+        try:
+            rows = await waste.collections(
+                self.http, place["town"], place["id"], self.today, first=fresh
+            )
+        except waste.WasteError as err:
+            _LOGGER.warning("Tømmedagene kunne ikke hentes: %s", err)
+            self._bins_due = self.now + timedelta(hours=1)
+            self._bins_late = True
+            if fresh:
+                self.book.bins = {}
+            return
+        self._bins_late = False
+        self._bins_due = self.now + timedelta(hours=12) + self._shift
+        self.book.bins = {"id": place["id"], "days": [[d.isoformat(), n] for d, n in rows]}
+        await self.store.async_save(self.book.dump())
+
+    async def find_address(self, raw: dict[str, Any]) -> list[dict[str, str]]:
+        words = [str(raw[k]).strip()[:80] for k in ("town", "post", "street", "number")]
+        try:
+            return await waste.search(self.http, *words)
+        except (waste.WasteError, AttributeError, KeyError, TypeError) as err:
+            _LOGGER.warning("Adressen kunne ikke slås op: %s", type(err).__name__)
+            raise BookError("lookup") from err
+
+    # --- følg pakkerne ---------------------------------------------------------------------
+
+    async def follow(self) -> None:
+        """Slå de pakker op, det er tid til. En ad gangen og med luft imellem."""
+        if not self.book.settings["track"] or self._following.locked():
+            return
+        asked = False
+        async with self._following:
+            for mine in list(self.book.parcels.values()):
+                code, key = barcode(mine["number"]), carriers.key_of(mine["carrier"])
+                if not code or key is None or mine["status"] == "delivered":
+                    continue
+                if self.now < self._due.get(code, self.now):
+                    continue
+                if key in self._pause and self.now < self._pause[key][0]:
+                    continue
+                if asked:
+                    await asyncio.sleep(GAP)
+                asked = True
+                await self._look_up(code, key)
+        if asked:
+            await self.check_parcels()
+            self.tell()
+
+    async def _look_up(self, code: str, key: str) -> None:
+        try:
+            row = await carriers.FOLLOW[key](self.http, code, self.zone)
+        except carriers.CarrierError as err:
+            hours = min(6, self._pause.get(key, (self.now, 0))[1] * 2 or 1)
+            self._pause[key] = (self.now + timedelta(hours=hours), hours)
+            _LOGGER.debug("%s svarede ikke: %s", key, err)
+            return
+        except (AttributeError, KeyError, TypeError, ValueError) as err:
+            self._pause[key] = (self.now + timedelta(hours=6), 6)
+            _LOGGER.warning("%s svarer anderledes end før: %s", key, type(err).__name__)
+            return
+        self._pause.pop(key, None)
+        wait = 120  # minutter, når firmaet ikke kender nummeret endnu
+        if row:
+            self._followed[code] = row
+            wait = 15 if row["status"] == "out_for_delivery" else 40
+        self._due[code] = self.now + timedelta(minutes=wait)
+
     # --- det samlede billede ---------------------------------------------------------------
 
     def found_parcels(self) -> list[dict[str, Any]]:
@@ -156,7 +268,9 @@ class PostMate:
         for state in self.hass.states.async_all("sensor"):
             if "parcels" in state.attributes and "outgoing" not in state.entity_id:
                 rows += sources.parcels(state.attributes, self.zone)
-        return sources.merge([*rows, *self._track17])
+        mine = {barcode(p["number"]) for p in self.book.parcels.values()}
+        self._followed = {k: v for k, v in self._followed.items() if k in mine}
+        return sources.merge([*rows, *self._track17, *self._followed.values()])
 
     def parcels(self) -> list[dict[str, Any]]:
         return self.book.all_parcels(self.found_parcels(), self.today)
@@ -174,6 +288,11 @@ class PostMate:
                 for day, name in sources.waste_day(state.state, state.attributes, today):
                     if today <= day <= last:
                         days.setdefault(day.isoformat(), []).append(name)
+        for day, name in self.book.bins.get("days", []):
+            if today.isoformat() <= day <= last.isoformat():
+                days.setdefault(day, []).append(name)
+        for day, name in waste.planned(self.book.settings["plans"], today, last):
+            days.setdefault(day.isoformat(), []).append(name)
         return [
             {"day": day, "what": list(dict.fromkeys(w for w in what if w))}
             for day, what in sorted(days.items())
@@ -212,14 +331,14 @@ class PostMate:
                 "unit": weather.attributes.get("temperature_unit"),
                 "rain": self._rain,
             },
-            "late": sorted(self._late),
+            "late": sorted(self._late) + (["bins"] if self._bins_late else []),
             "settings": {k: v for k, v in self.book.settings.items() if k != "ready"},
         }
 
-    def suggest(self) -> dict[str, list[dict[str, str]]]:
+    def suggest(self) -> dict[str, Any]:
         """Kalendere og sensorer, der ligner affald, og alle andre kalendere."""
         registry = er.async_get(self.hass)
-        waste, calendars = [], []
+        bins, calendars = [], []
         for state in self.hass.states.async_all(("calendar", "sensor")):
             entry = registry.async_get(state.entity_id)
             platform = entry.platform if entry else ""
@@ -228,10 +347,15 @@ class PostMate:
             if state.domain == "calendar":
                 calendars.append({**row, "waste": alike})
             elif alike and sources.waste_day(state.state, state.attributes, self.today):
-                waste.append(row)
+                bins.append(row)
         return {
             "calendars": sorted(calendars, key=lambda r: r["name"].casefold()),
-            "waste": sorted(waste, key=lambda r: r["name"].casefold()),
+            "waste": sorted(bins, key=lambda r: r["name"].casefold()),
+            "towns": sorted(waste.TOWNS),
+            "mails": [
+                {"id": e.entry_id, "name": e.title}
+                for e in self.hass.config_entries.async_entries("imap")
+            ],
         }
 
     def trackers(self) -> list[str]:
@@ -261,6 +385,9 @@ class PostMate:
         if local.minute % 15 == 0:
             await self.fetch()
             await self.check_parcels()
+        if local.minute % 5 == 0 and local.hour not in NIGHT:
+            # Uden for minuttets gang, så beskeder ikke venter på et fragtfirma
+            self.entry.async_create_background_task(self.hass, self.follow(), "postmate follow")
         if local.hour == 0 and local.minute == 0:
             self.book.tidy(self.today)
             await self.changed()
@@ -281,9 +408,40 @@ class PostMate:
             name = row["name"] or self.say("parcel")
             text = " · ".join(x for x in (row["carrier"], row["place"]) if x)
             title = self.say(row["status"], name=name)
-            await self._push(title, text or "PostMate", f"postmate-{row['id']}")
+            phones = self.phones_of(row["who"])
+            await self._push(title, text or "PostMate", f"postmate-{row['id']}", phones=phones)
         if learned or (self.book.known, self.book.settings["ready"]) != before:
             await self.store.async_save(self.book.dump())
+
+    def phones_of(self, who: str) -> list[str]:
+        """Telefonen hos den, pakken er til. Har ingen fået den, går beskeden til alle."""
+        settings = self.book.settings
+        own = [p["phone"] for p in settings["people"] if who and p["id"] == who]
+        return own or settings["phones"]
+
+    async def _mail(self, event: Event) -> None:
+        """En ny mail på en konto, man selv har valgt. Kun mails om pakker bliver læst helt."""
+        entry, uid = event.data.get("entry_id"), str(event.data.get("uid") or "")
+        account = next((m for m in self.book.settings["mails"] if m["id"] == entry), None)
+        if account is None or not uid:
+            return
+        sender, subject = event.data.get("sender"), event.data.get("subject")
+        text = str(event.data.get("text") or "")
+        async with self._mailing:
+            if self.book.mails.get(entry) == uid:
+                return  # den kommer igen, når Home Assistant starter
+            self.book.mails[entry] = uid
+            if carrier_of(f"{sender} {subject} {text}".replace(".", " ")):
+                full = await self._ask("imap", "fetch", {"entry": entry, "uid": uid})
+                found = read_mail(sender, subject, (full or {}).get("text") or text)
+                if found:
+                    try:
+                        self.book.from_mail(found, account["who"], self.today)
+                    except BookError as err:
+                        _LOGGER.warning("En pakke fra en mail kunne ikke gemmes: %s", err)
+            await self.changed()
+        await self.check_parcels()
+        await self.follow()
 
     async def remind_waste(self) -> None:
         tomorrow = (self.today + timedelta(days=1)).isoformat()
@@ -294,7 +452,11 @@ class PostMate:
                 await self._push(title, self.say("waste_text"), "postmate-waste", actions)
 
     async def good_morning(self) -> None:
-        """Dagens overblik på telefonen. Koder til pakker kommer aldrig med."""
+        for phone in dict.fromkeys(self.book.settings["phones"]):
+            await self._good_morning(phone)
+
+    async def _good_morning(self, phone: str) -> None:
+        """Dagens overblik med ens egne pakker. Koder til pakker kommer aldrig med."""
         today, rows = self.today.isoformat(), []
         for row in self.waste():
             if row["day"] == today:
@@ -302,14 +464,14 @@ class PostMate:
         for row in self.events():
             if row["day"] == today:
                 rows.append(f"📅 {row['from']} {row['title']}".replace("  ", " "))
-        parcels = self.parcels()
+        parcels = [p for p in self.parcels() if phone in self.phones_of(p["who"])]
         for status, icon in (("out_for_delivery", "🚚"), ("at_pickup_point", "📦")):
             for row in parcels:
                 if row["status"] == status:
                     name = row["name"] or row["carrier"] or self.say("parcel")
                     rows.append(f"{icon} {self.say(status, name=name)}")
         text = "\n".join(rows[:15]) or self.say("nothing")
-        await self._push(self.say("morning"), text, "postmate-morning")
+        await self._push(self.say("morning"), text, "postmate-morning", phones=[phone])
 
     async def _pressed(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
@@ -335,7 +497,9 @@ class PostMate:
             except Exception as err:  # noqa: BLE001 - pakken er gemt, også når firmaet siger nej
                 _LOGGER.debug("%s ville ikke følge pakken: %s", follow, type(err).__name__)
                 refused = True
+        self._due.pop(barcode(raw.get("number")), None)
         await self.changed()
+        self.entry.async_create_background_task(self.hass, self.follow(), "postmate follow")
         return {"id": key, "refused": refused}
 
     async def use_import(self, replace: bool) -> None:
@@ -348,7 +512,7 @@ class PostMate:
             self.book.add_missing(self.seen)
         self.seen = None
         await self.changed()
-        await self.fetch()
+        await self.refresh()
 
     # --- beskeder --------------------------------------------------------------------------
 
@@ -356,14 +520,19 @@ class PostMate:
         return await self._push("PostMate", "📬 ✓", "postmate-test")
 
     async def _push(
-        self, title: str, message: str, tag: str, actions: list[dict[str, str]] | None = None
+        self,
+        title: str,
+        message: str,
+        tag: str,
+        actions: list[dict[str, str]] | None = None,
+        phones: list[str] | None = None,
     ) -> int:
         """Send til de valgte telefoner. Svarer med, hvor mange der fik den."""
         data: dict[str, Any] = {"tag": tag, "url": "/postmate", "clickAction": "/postmate"}
         if actions:
             data["actions"] = actions
         sent = 0
-        for phone in self.book.settings["phones"]:
+        for phone in dict.fromkeys(self.book.settings["phones"] if phones is None else phones):
             if not self.hass.services.has_service("notify", phone):
                 continue
             try:

@@ -89,6 +89,10 @@
         "day": {
           "name": "Day",
           "description": "When it is expected."
+        },
+        "who": {
+          "name": "For",
+          "description": "The person the parcel is for. They get the message."
         }
       }
     },

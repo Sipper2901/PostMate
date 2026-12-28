@@ -148,3 +148,38 @@ def test_backup() -> None:
         change(data)
         with pytest.raises(BookError, match="backup"):
             Book.restore(data, DAY)
+
+
+def test_pakker_fra_mails() -> None:
+    book = Book()
+    mail = {"carrier": "GLS", "number": "GLS1", "name": "Butik", "place": "", "code": "", "url": ""}
+    assert book.from_mail({**mail, "status": "registered"}, "person.anna", DAY)
+    ((key, row),) = book.parcels.items()
+    assert row["who"] == "person.anna" and row["mail"]
+    assert book.from_mail({**mail, "status": "at_pickup_point", "code": "77"}, "person.bo", DAY)
+    assert book.parcels[key]["code"] == "77" and book.parcels[key]["who"] == "person.anna"
+    # En gammel mail flytter ikke pakken tilbage, og en kvittering laver ikke en ny pakke
+    assert not book.from_mail({**mail, "status": "in_transit"}, "", DAY)
+    assert not book.from_mail({**mail, "number": "X9", "status": "delivered"}, "", DAY)
+    assert Book.restore(book.dump(), DAY).parcels == book.parcels
+
+
+def test_affald_og_personer() -> None:
+    book = Book()
+    book.set_settings(
+        {
+            "address": {"town": "Aarhus", "id": "7", "name": "Testvej 1"},
+            "plans": [{"name": "Rest", "start": "2027-01-01", "weeks": "2"}],
+            "mails": [{"id": "abc", "who": "person.anna"}],
+            "people": [{"id": "person.anna", "phone": "mobile_app_a"}, {"id": "x", "phone": "y"}],
+        }
+    )
+    assert book.settings["plans"][0]["weeks"] == 2 and len(book.settings["people"]) == 1
+    for bad, code in (
+        ({"address": {"town": "Atlantis", "id": "1", "name": ""}}, "address"),
+        ({"plans": [{"name": "", "start": "2027-01-01", "weeks": 1}]}, "plan"),
+        ({"plans": [{"name": "x", "start": "", "weeks": 1}]}, "date"),
+        ({"mails": 3}, "invalid"),
+    ):
+        with pytest.raises(BookError, match=code):
+            book.set_settings(bad)

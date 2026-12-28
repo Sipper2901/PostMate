@@ -12,7 +12,9 @@
 
 - 🗑️ **Put out tonight.** The day before collection, the top of the screen says which bins go out. Tap *It's out*, and everyone at home knows.
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
-- 📦 **Parcels** from the carriers' integrations and from you. The same parcel from two places becomes one.
+- 📦 **Parcels without other integrations.** Enter the number, and PostMate follows the parcel itself at PostNord, GLS, Danske Fragtmænd and Budbee.
+- 📧 **Find parcels in e-mails.** One e-mail account per person, and parcels appear by themselves, whatever the carrier.
+- 👥 **Several people.** Each parcel has a name, and only the person it is for is told.
 - 📋 **Paste the message from the carrier**, and PostMate finds the carrier, number, place and code.
 - 🔑 **Codes are hidden** until tapped, so visitors don't see them.
 - 📌 **Notes** to the others at home.
@@ -25,18 +27,31 @@
 
 | | Source |
 |---|---|
-| Waste | A waste calendar or sensors with dates. Found in, for example, [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule) |
+| Waste | PostMate fetches collection days itself in 43 Danish councils, listed below |
+| Waste anywhere else | Your own plan, such as general waste every other Thursday. It works all over the world. Or a calendar in Home Assistant, including a calendar link (ics) with Home Assistant's own Remote calendar |
 | Events | Every calendar in Home Assistant: Google, iCloud, CalDAV, Outlook, local and so on |
-| Parcels | The integrations from [ha-parcel-integrations](https://ha-parcel-integrations.github.io/), such as GLS, PostNord, DAO and Posten/Bring. Also Home Assistant's own 17TRACK. PostMate finds them by itself |
-| Parcels without an integration | You enter or paste them, and update their status yourself |
+| PostNord, GLS, Danske Fragtmænd, Budbee | PostMate follows them itself with the tracking number. No account. GLS is looked up through GLS Denmark |
+| DAO, Bring, UPS, DHL and others | From the carrier's e-mails or texts. If you have an integration from [ha-parcel-integrations](https://ha-parcel-integrations.github.io/) or 17TRACK, PostMate finds it by itself |
 | Weather | A weather entity in Home Assistant |
+
+### Councils PostMate fetches from
+
+Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Furesø, Gladsaxe, Greve, Gribskov, Guldborgsund, Halsnæs, Helsingør, Herlev, Hillerød, Holstebro, Horsens, Hvidovre, Høje-Taastrup, Hørsholm, Ishøj, Kalundborg, København, Køge, Lejre, Lemvig, Lolland, Lyngby-Taarbæk, Nordfyns, Næstved, Odsherred, Ringkøbing-Skjern, Roskilde, Rudersdal, Skive, Slagelse, Solrød, Stevns, Struer, Tårnby, Vallensbæk, Vejen.
+
+### Parcels from e-mails
+
+1. Go to **Settings → Devices & services → Add integration → IMAP**. It comes with Home Assistant.
+2. Add an account for each person. Gmail and iCloud need an app password, which you create with them.
+3. Tick the account under the cog in PostMate, and choose who it belongs to.
+
+Only e-mails that mention a carrier are read. Links in e-mails are never used, as they can be fake.
 
 ## Installation
 
 1. Open Marketplace (formerly HACS) in Home Assistant, tap the three dots and choose **Custom repositories**.
 2. Add `https://github.com/Sipper2901/PostMate` as an **Integration**, download PostMate and restart. Requires Home Assistant 2026.2 or later.
 3. Go to **Settings → Devices & services → Add integration** and choose **PostMate**.
-4. Open **PostMate** in the menu, tap the cog, and choose waste, calendars, weather and phones.
+4. Open **PostMate** in the menu, tap the cog, and choose waste, calendars, e-mails, weather and phones.
 5. Open PostMate on the screen in your hallway and tap 🖥️ for the hallway screen. The cross closes it again.
 
 There is also a card for your dashboards. It is called **PostMate**.
@@ -45,7 +60,7 @@ There is also a card for your dashboards. It is called **PostMate**.
 
 | Action | What it does |
 |---|---|
-| `postmate.add_parcel` | Puts a parcel on the screen. `name`, and optional `number`, `carrier`, `place`, `code` and `day` |
+| `postmate.add_parcel` | Puts a parcel on the screen. `name`, and optional `number`, `carrier`, `place`, `code`, `day` and `who` (a person) |
 | `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day |
 | `postmate.get_overview` | Answers with parcels, waste, events and notes. Codes are not included |
 
@@ -54,9 +69,13 @@ There are also sensors for parcels coming, parcels ready to collect and the next
 ## Good to know
 
 - **Everyone signed in to Home Assistant sees the same.** Only choose calendars the whole house may see. Codes are hidden on the screen, but not locked.
-- **A pasted message** is read on your screen and not sent anywhere. Check the fields before saving, as messages vary.
+- **A pasted message** is read by your own Home Assistant and not sent anywhere else. Check the fields before saving, as messages vary.
 - **Track parcel** opens the carrier's page or 17TRACK. The number is only sent there when you tap.
-- **Events and weather** are fetched every quarter of an hour. Parcels update when their integration does.
+- **When PostMate follows a parcel itself**, only the number is sent, and only to the carrier. You can turn it off. It asks about every 40 minutes, and not at night.
+- **Carriers and councils can change their sites.** PostMate then shows what it last knew, and tells you if waste isn't answering.
+- **Events and weather** are fetched every quarter of an hour, collection days twice a day.
 - **The screen is kept on** where the browser allows it. That normally requires https. Otherwise turn it on in the tablet's own settings.
 - The hallway screen is dark from 22:00 to 06:00.
 - Only administrators can change settings. Everyone can add parcels and notes.
+
+Thanks to [ha-parcel-integrations and affalddk](THIRD_PARTY.md) for knowledge of how the services answer.
