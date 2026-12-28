@@ -1,0 +1,31 @@
+add_parcel:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+    number:
+      selector:
+        text:
+    carrier:
+      selector:
+        text:
+    place:
+      selector:
+        text:
+    code:
+      selector:
+        text:
+    day:
+      selector:
+        date:
+add_note:
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+    until:
+      selector:
+        date:
+get_overview:

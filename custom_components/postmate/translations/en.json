@@ -1,0 +1,114 @@
+{
+  "title": "PostMate",
+  "config": {
+    "step": {
+      "user": {
+        "title": "PostMate",
+        "description": "PostMate opens in the menu on the left when you press Submit. Choose your calendars under the cog."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "coming": {
+        "name": "Parcels coming",
+        "unit_of_measurement": "parcels",
+        "state_attributes": {
+          "names": {
+            "name": "Parcels"
+          }
+        }
+      },
+      "ready": {
+        "name": "Parcels ready to collect",
+        "unit_of_measurement": "parcels",
+        "state_attributes": {
+          "names": {
+            "name": "Parcels"
+          }
+        }
+      },
+      "waste": {
+        "name": "Next waste collection",
+        "state_attributes": {
+          "types": {
+            "name": "Waste"
+          },
+          "out": {
+            "name": "Put out"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "PostMate is not set up"
+    },
+    "name": {
+      "message": "Enter a name or a number"
+    },
+    "twice": {
+      "message": "The parcel is already on the list"
+    },
+    "full": {
+      "message": "There is no room for more"
+    },
+    "note": {
+      "message": "Enter a note"
+    },
+    "date": {
+      "message": "The date doesn't fit"
+    }
+  },
+  "services": {
+    "add_parcel": {
+      "name": "Add parcel",
+      "description": "Puts a parcel on the screen.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "E.g. Running shoes."
+        },
+        "number": {
+          "name": "Tracking number",
+          "description": "It then merges with the carrier's."
+        },
+        "carrier": {
+          "name": "Carrier",
+          "description": "E.g. GLS."
+        },
+        "place": {
+          "name": "Place",
+          "description": "Where to collect it."
+        },
+        "code": {
+          "name": "Code",
+          "description": "The code for the locker."
+        },
+        "day": {
+          "name": "Day",
+          "description": "When it is expected."
+        }
+      }
+    },
+    "add_note": {
+      "name": "Add note",
+      "description": "Writes a message on the screen.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "E.g. Remember keys."
+        },
+        "until": {
+          "name": "Until",
+          "description": "It then disappears by itself."
+        }
+      }
+    },
+    "get_overview": {
+      "name": "Get overview",
+      "description": "Answers with parcels, waste, events and notes. Codes are not included."
+    }
+  }
+}

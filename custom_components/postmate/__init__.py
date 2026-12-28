@@ -1,0 +1,324 @@
+"""PostMate: pakker, affald og aftaler på én skærm i entréen."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+from aiohttp import web
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
+from homeassistant.components.http.const import KEY_HASS_USER
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.http import KEY_HASS
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
+
+from .book import Book, BookError
+from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
+from .coordinator import PostMate, PostMateEntry
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = ["sensor"]
+FRONTEND = Path(__file__).parent / "frontend"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Det, der kun må registreres én gang: filer, kommandoer og handlinger."""
+    version = (await async_get_integration(hass, DOMAIN)).version
+    # Versionen står i stien, så browseren henter alle filer igen efter en opdatering
+    url = f"{STATIC_URL}/{version}"
+    await hass.http.async_register_static_paths([StaticPathConfig(url, str(FRONTEND), True)])
+    hass.data[DOMAIN] = {"url": f"{url}/postmate.js"}
+    for command in (ws_subscribe, ws_do):
+        websocket_api.async_register_command(hass, command)
+    hass.http.register_view(BackupView())
+    _register_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: PostMateEntry) -> bool:
+    mate = entry.runtime_data = PostMate(hass, entry)
+    await mate.load()
+    url = hass.data[DOMAIN]["url"]
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL,
+        webcomponent_name="postmate-panel",
+        sidebar_title="PostMate",
+        sidebar_icon="mdi:mailbox-up-outline",
+        module_url=url,
+        embed_iframe=False,
+        require_admin=False,
+    )
+    entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL_URL))
+    frontend.add_extra_js_url(hass, url)  # kortet til dashboards
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
+    hass.data[DOMAIN]["mate"] = mate
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    mate.tell()  # skærme, der allerede er åbne, får alt nu
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: PostMateEntry) -> bool:
+    """Pakker, noter og indstillinger bliver liggende, så de er der igen ved en ny installation."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    hass.data[DOMAIN].pop("mate", None)
+    return True
+
+
+def _mate(hass: HomeAssistant) -> PostMate | None:
+    return hass.data.get(DOMAIN, {}).get("mate")
+
+
+# ---- skærmen ----
+
+
+@websocket_api.websocket_command({vol.Required("type"): "postmate/subscribe"})
+@callback
+def ws_subscribe(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send alt nu, og hver gang noget ændres."""
+
+    @callback
+    def send() -> None:
+        if mate := _mate(hass):
+            connection.send_message(websocket_api.event_message(msg["id"], mate.public()))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, send)
+    connection.send_result(msg["id"])
+    send()
+
+
+type Action = Callable[[PostMate, dict[str, Any]], Awaitable[Any]]
+
+
+async def _parcel(mate: PostMate, data: dict[str, Any]) -> Any:
+    return await mate.add_parcel(data["parcel"], str(data.get("follow") or ""))
+
+
+async def _got_parcel(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.got_parcel(data["id"], mate.today)
+    await mate.changed()
+
+
+async def _remove_parcel(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_parcel(data["id"])
+    await mate.changed()
+
+
+async def _note(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.add_note(data["text"], data.get("until"))
+    await mate.changed()
+
+
+async def _remove_note(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_note(data["id"])
+    await mate.changed()
+
+
+async def _out(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.put_out(data["day"], bool(data.get("out", True)))
+    await mate.changed()
+
+
+async def _settings(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.set_settings(data["settings"])
+    await mate.changed()
+    await mate.fetch()
+
+
+async def _import(mate: PostMate, data: dict[str, Any]) -> None:
+    if data["how"] not in ("add", "replace"):
+        raise BookError("invalid")
+    await mate.use_import(data["how"] == "replace")
+
+
+async def _suggest(mate: PostMate, data: dict[str, Any]) -> Any:
+    return mate.suggest()
+
+
+async def _trackers(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"trackers": mate.trackers()}
+
+
+async def _test(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"sent": await mate.test()}
+
+
+ACTIONS: dict[str, Action] = {
+    "parcel": _parcel,
+    "got_parcel": _got_parcel,
+    "remove_parcel": _remove_parcel,
+    "note": _note,
+    "remove_note": _remove_note,
+    "out": _out,
+    "settings": _settings,
+    "import": _import,
+    "suggest": _suggest,
+    "trackers": _trackers,
+    "test": _test,
+}
+ADMIN = ("settings", "import", "suggest", "test")
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "postmate/do",
+        vol.Required("action"): vol.In(list(ACTIONS)),
+        vol.Optional("data", default={}): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_do(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    if (mate := _mate(hass)) is None:
+        connection.send_error(msg["id"], "not_loaded", "PostMate is not set up")
+        return
+    if msg["action"] in ADMIN and not connection.user.is_admin:
+        connection.send_error(msg["id"], "admin", "Only administrators can change this")
+        return
+    try:
+        result = await ACTIONS[msg["action"]](mate, msg["data"])
+    except BookError as err:
+        connection.send_error(msg["id"], str(err), str(err))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        connection.send_error(msg["id"], "invalid", "invalid")
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "failed", str(err))
+    else:
+        connection.send_result(msg["id"], result)
+
+
+# ---- backup ----
+
+BACKUP = 1  # udgaven af filens indhold
+MAX_BACKUP = 10 * 1024 * 1024
+
+
+class BackupView(HomeAssistantView):
+    """Hent alt som en fil, eller se, hvad der er i en."""
+
+    url = "/api/postmate/backup"
+    name = "api:postmate:backup"
+
+    async def get(self, request: web.Request) -> web.Response:
+        if not request[KEY_HASS_USER].is_admin:
+            raise Unauthorized
+        if (mate := _mate(request.app[KEY_HASS])) is None:
+            return self.json_message("not_loaded", 404)
+        made = dt_util.now()
+        head = {"app": "postmate", "version": BACKUP, "made": made.isoformat()}
+        text = json.dumps({**head, "data": mate.book.dump()}, ensure_ascii=False, indent=1)
+        name = f"postmate-{made:%Y-%m-%d}.json"
+        return web.Response(
+            text=text,
+            content_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Tag imod en backup, og svar med, hvad der er i den. Intet bliver ændret endnu."""
+        if not request[KEY_HASS_USER].is_admin:
+            raise Unauthorized
+        if (mate := _mate(request.app[KEY_HASS])) is None:
+            return self.json_message("not_loaded", 404)
+        raw = bytearray()
+        async for chunk in request.content.iter_chunked(65536):
+            raw += chunk
+            if len(raw) > MAX_BACKUP:
+                return self.json_message("backup", 413)
+        try:
+            head = json.loads(raw)
+            if head["app"] != "postmate":
+                raise BookError("backup")
+            if int(head["version"]) > BACKUP:
+                raise BookError("newer")
+            made = datetime.fromisoformat(head["made"]).isoformat()
+            book = Book.restore(head["data"], mate.today)
+        except BookError as err:
+            return self.json_message(str(err), 400)
+        except (KeyError, TypeError, ValueError, RecursionError):
+            return self.json_message("backup", 400)
+        mate.seen = book
+        return self.json({"made": made, "parcels": len(book.parcels), "notes": len(book.notes)})
+
+
+# ---- handlinger ----
+
+
+def _register_services(hass: HomeAssistant) -> None:
+    def mate() -> PostMate:
+        if (found := _mate(hass)) is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+        return found
+
+    def refuse(err: BookError) -> ServiceValidationError:
+        return ServiceValidationError(translation_domain=DOMAIN, translation_key=str(err))
+
+    async def add_parcel(call: ServiceCall) -> None:
+        raw = {k: v.isoformat() if k == "day" else v for k, v in call.data.items()}
+        try:
+            await mate().add_parcel(raw, "")
+        except BookError as err:
+            raise refuse(err) from err
+
+    async def add_note(call: ServiceCall) -> None:
+        until = call.data.get("until")
+        try:
+            mate().book.add_note(call.data["text"], until and until.isoformat())
+        except BookError as err:
+            raise refuse(err) from err
+        await mate().changed()
+
+    async def get_overview(call: ServiceCall) -> ServiceResponse:
+        """Alt på skærmen, men uden koder til pakkerne."""
+        data = mate().public()
+        parcels = [{k: v for k, v in p.items() if k != "code"} for p in data["parcels"]]
+        return {
+            "parcels": parcels,
+            "waste": data["waste"],
+            "events": data["events"],
+            "notes": data["notes"],
+        }
+
+    text = {vol.Optional(k): cv.string for k in ("number", "carrier", "place", "code")}
+    hass.services.async_register(
+        DOMAIN,
+        "add_parcel",
+        add_parcel,
+        vol.Schema({vol.Required("name"): cv.string, **text, vol.Optional("day"): cv.date}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "add_note",
+        add_note,
+        vol.Schema({vol.Required("text"): cv.string, vol.Optional("until"): cv.date}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "get_overview",
+        get_overview,
+        vol.Schema({}),
+        supports_response=SupportsResponse.ONLY,
+    )

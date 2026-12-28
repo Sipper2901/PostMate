@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "sensor": {
+      "coming": {
+        "default": "mdi:truck-delivery-outline"
+      },
+      "ready": {
+        "default": "mdi:package-variant-closed-check"
+      },
+      "waste": {
+        "default": "mdi:trash-can-outline"
+      }
+    }
+  },
+  "services": {
+    "add_parcel": {
+      "service": "mdi:package-variant-plus"
+    },
+    "add_note": {
+      "service": "mdi:note-plus-outline"
+    },
+    "get_overview": {
+      "service": "mdi:view-dashboard-outline"
+    }
+  }
+}

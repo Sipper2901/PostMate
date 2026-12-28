@@ -1,0 +1,188 @@
+"""PostMate i Home Assistant."""
+
+import pytest
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+from custom_components.postmate.const import DOMAIN
+
+EVENTS = {
+    "calendar.affald": [
+        {"start": "2026-12-29", "end": "2026-12-30", "summary": "Restaffald"},
+        {"start": "2026-12-29", "end": "2026-12-30", "summary": "Madaffald"},
+    ],
+    "calendar.hjem": [
+        {"start": "2026-12-29", "end": "2026-12-30", "summary": "🗑️ Skrald: Rest, Mad"},
+        {
+            "start": "2026-12-28T18:00:00+01:00",
+            "end": "2026-12-28T19:00:00+01:00",
+            "summary": "Svømning",
+        },
+    ],
+}
+
+
+@pytest.fixture
+async def entry(hass, hass_storage, freezer):
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to("2026-12-28T11:00:00+00:00")
+    await async_setup_component(hass, "homeassistant", {})
+
+    async def answer(call):
+        entity = call.data["entity_id"]
+        if entity not in EVENTS:
+            raise HomeAssistantError("nej")
+        return {entity: {"events": EVENTS[entity]}}
+
+    hass.services.async_register(
+        "calendar", "get_events", answer, supports_response=SupportsResponse.ONLY
+    )
+    hass.states.async_set("calendar.affald", "off", {"friendly_name": "Affald"})
+    hass.states.async_set("calendar.hjem", "off", {"friendly_name": "Hjem"})
+    row = MockConfigEntry(domain=DOMAIN, title="PostMate")
+    row.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(row.entry_id)
+    await hass.async_block_till_done()
+    return row
+
+
+async def ask(client, action, data=None):
+    await client.send_json_auto_id({"type": "postmate/do", "action": action, "data": data or {}})
+    while (answer := await client.receive_json())["type"] == "event":
+        pass
+    return answer
+
+
+def gls(hass, status, number="123"):
+    row = {"carrier": "GLS", "barcode": number, "sender": "Butik", "status": status}
+    hass.states.async_set("sensor.gls_incoming_parcels", "1", {"parcels": [row]})
+
+
+async def test_opsaetning(hass) -> None:
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    done = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    assert done["type"] == "create_entry"
+
+
+async def test_kalendere_og_affald(hass, entry, hass_ws_client, freezer) -> None:
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    found = (await ask(ws, "suggest"))["result"]["calendars"]
+    assert [(c["name"], c["waste"]) for c in found] == [("Affald", True), ("Hjem", False)]
+    settings = {
+        "waste": ["calendar.affald"],
+        "calendars": [{"id": "calendar.hjem", "color": "#ff0000"}, {"id": "calendar.vaek"}],
+        "phones": ["mobile_app_a"],
+        "morning": "7",
+    }
+    assert (await ask(ws, "settings", {"settings": settings}))["success"]
+    data = mate.public()
+    assert data["waste"] == [
+        {"day": "2026-12-29", "what": ["Restaffald", "Madaffald"], "out": False}
+    ]
+    assert [e["title"] for e in data["events"]] == ["Svømning"]  # skrald vises ikke to gange
+    assert data["events"][0]["from"] == "18:00" and data["late"] == ["calendar.vaek"]
+    state = hass.states.get("sensor.postmate_next_waste_collection")
+    assert state.state == "2026-12-29" and state.attributes["types"] == ["Restaffald", "Madaffald"]
+
+    settings["calendars"].pop()
+    assert (await ask(ws, "settings", {"settings": settings}))["success"]
+    assert mate.public()["late"] == []
+
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+    freezer.move_to("2026-12-28T18:00:00+00:00")  # kl. 19
+    await mate._minute(mate.now)
+    assert "Restaffald, Madaffald" in sent[0].data["title"]
+    press = {"action": sent[0].data["data"]["actions"][0]["action"]}
+    hass.bus.async_fire("mobile_app_notification_action", press)
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "POSTMATE_OUT:x"})
+    await hass.async_block_till_done()
+    assert mate.public()["waste"][0]["out"]
+    await mate._minute(mate.now)
+    assert len(sent) == 1  # de er stillet ud, så der bliver ikke spurgt igen
+    freezer.move_to("2026-12-29T06:00:00+00:00")
+    await mate._minute(mate.now)
+    assert "Restaffald" in sent[1].data["message"]
+
+
+async def test_pakker(hass, entry, hass_ws_client) -> None:
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    mate.book.set_settings({"phones": ["mobile_app_a"]})
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+    gls(hass, "in_transit")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.postmate_parcels_coming").state == "1" and not sent
+    parcel = {"name": "Sko", "number": "123", "code": "9876"}
+    key = (await ask(ws, "parcel", {"parcel": parcel}))["result"]["id"]
+    gls(hass, "at_pickup_point")
+    await hass.async_block_till_done()
+    assert len(sent) == 1 and sent[0].data["title"].startswith("Sko")
+    assert "9876" not in str(sent[0].data)
+    assert hass.states.get("sensor.postmate_parcels_ready_to_collect").state == "1"
+    found = await hass.services.async_call(
+        DOMAIN, "get_overview", {}, blocking=True, return_response=True
+    )
+    assert found["parcels"][0]["name"] == "Sko" and "code" not in found["parcels"][0]
+    # Udgående pakker er ikke på vej til huset
+    hass.states.async_set("sensor.x_outgoing_parcels", "1", {"parcels": [{"barcode": "9"}]})
+    await hass.async_block_till_done()
+    assert len(mate.parcels()) == 1
+    # Efter en genstart kommer der ikke den samme besked igen
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await entry.runtime_data.check_parcels()
+    assert len(sent) == 1
+    assert (await ask(ws, "got_parcel", {"id": key}))["success"]
+    assert hass.states.get("sensor.postmate_parcels_coming").state == "0"
+
+
+async def test_fragtfirmaet_foelger_selv(hass, entry, hass_ws_client) -> None:
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    calls = async_mock_service(hass, "gls", "track_parcel")
+    assert (await ask(ws, "trackers"))["result"]["trackers"] == ["gls"]
+    data = {"parcel": {"name": "Sko", "number": "123"}, "follow": "gls"}
+    assert (await ask(ws, "parcel", data))["success"]
+    assert calls[0].data == {"tracking_code": "123"}
+    data = {"parcel": {"name": "X", "number": "9"}, "follow": "light"}
+    assert (await ask(ws, "parcel", data))["error"]["code"] == "follow"
+    assert len(mate.book.parcels) == 1
+
+
+async def test_handlinger_og_vejr(hass, entry) -> None:
+    async def forecast(call):
+        rows = [{"datetime": "2026-12-28T14:00:00+00:00", "precipitation": 2}]
+        return {"weather.hjem": {"forecast": rows}}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", forecast, supports_response=SupportsResponse.ONLY
+    )
+    hass.states.async_set("weather.hjem", "rainy", {"temperature": 4, "temperature_unit": "°C"})
+    mate = entry.runtime_data
+    mate.book.set_settings({"weather": "weather.hjem"})
+    await mate.fetch()
+    assert mate.public()["weather"]["rain"].startswith("2026-12-28T14:00")
+    parcel = {"name": "Bog", "day": "2026-12-30"}
+    await hass.services.async_call(DOMAIN, "add_parcel", parcel, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_note", {"text": "Husk nøgler"}, blocking=True)
+    data = mate.public()
+    assert data["parcels"][0]["day"] == "2026-12-30" and data["notes"][0]["text"] == "Husk nøgler"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "add_parcel", {"name": " "}, blocking=True)
+
+
+async def test_backup_og_rettigheder(
+    hass, entry, hass_client, hass_ws_client, hass_read_only_access_token
+) -> None:
+    mate = entry.runtime_data
+    mate.book.add_note("Hej")
+    http, ws = await hass_client(), await hass_ws_client(hass)
+    data = await (await http.get("/api/postmate/backup")).read()
+    mate.book.notes = {}
+    found = await (await http.post("/api/postmate/backup", data=data)).json()
+    assert found["notes"] == 1 and not mate.book.notes
+    assert (await ask(ws, "import", {"how": "replace"}))["success"]
+    assert len(mate.book.notes) == 1
+    assert (await http.post("/api/postmate/backup", data=b"nej")).status == 400
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    assert (await ask(guest, "settings", {"settings": {}}))["error"]["code"] == "admin"
+    assert (await ask(guest, "note", {"text": "Fra gangen"}))["success"]

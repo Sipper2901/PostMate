@@ -1,0 +1,114 @@
+{
+  "title": "PostMate",
+  "config": {
+    "step": {
+      "user": {
+        "title": "PostMate",
+        "description": "PostMate åbner i menuen til venstre, når du trykker Send. Vælg dine kalendere under tandhjulet."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "coming": {
+        "name": "Pakker på vej",
+        "unit_of_measurement": "pakker",
+        "state_attributes": {
+          "names": {
+            "name": "Pakker"
+          }
+        }
+      },
+      "ready": {
+        "name": "Pakker klar til afhentning",
+        "unit_of_measurement": "pakker",
+        "state_attributes": {
+          "names": {
+            "name": "Pakker"
+          }
+        }
+      },
+      "waste": {
+        "name": "Næste tømning",
+        "state_attributes": {
+          "types": {
+            "name": "Affald"
+          },
+          "out": {
+            "name": "Stillet ud"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "PostMate er ikke sat op"
+    },
+    "name": {
+      "message": "Skriv et navn eller et nummer"
+    },
+    "twice": {
+      "message": "Pakken er allerede på listen"
+    },
+    "full": {
+      "message": "Der er ikke plads til flere"
+    },
+    "note": {
+      "message": "Skriv en note"
+    },
+    "date": {
+      "message": "Datoen passer ikke"
+    }
+  },
+  "services": {
+    "add_parcel": {
+      "name": "Tilføj pakke",
+      "description": "Sætter en pakke på skærmen.",
+      "fields": {
+        "name": {
+          "name": "Navn",
+          "description": "Fx Løbesko."
+        },
+        "number": {
+          "name": "Pakkenummer",
+          "description": "Så lægger den sig oven i fragtfirmaets."
+        },
+        "carrier": {
+          "name": "Fragtfirma",
+          "description": "Fx GLS."
+        },
+        "place": {
+          "name": "Sted",
+          "description": "Her skal den hentes."
+        },
+        "code": {
+          "name": "Kode",
+          "description": "Koden til boksen."
+        },
+        "day": {
+          "name": "Dag",
+          "description": "Hvornår den ventes."
+        }
+      }
+    },
+    "add_note": {
+      "name": "Tilføj note",
+      "description": "Skriver en besked på skærmen.",
+      "fields": {
+        "text": {
+          "name": "Tekst",
+          "description": "Fx Husk nøgler."
+        },
+        "until": {
+          "name": "Til og med",
+          "description": "Derefter forsvinder den selv."
+        }
+      }
+    },
+    "get_overview": {
+      "name": "Hent overblik",
+      "description": "Svarer med pakker, affald, aftaler og noter. Koder er ikke med."
+    }
+  }
+}
