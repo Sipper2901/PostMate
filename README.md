@@ -46,6 +46,15 @@ Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Fur
 
 Kun mails, der nævner et fragtfirma, bliver læst. Links i mails bliver aldrig brugt, for de kan være falske.
 
+## Sammen med de andre Mate-apps
+
+- 🏠 **Hjemmet i dag.** Opgaver fra [FixMate](https://github.com/Sipper2901/FixMate), aftensmad fra [MenuMate](https://github.com/Sipper2901/MenuMate), billig strøm og maskiner fra [WattMate](https://github.com/Sipper2901/WattMate), prints fra [PrintMate](https://github.com/Sipper2901/PrintMate) og bestillinger fra [BarMate](https://github.com/Sipper2901/BarMate) samlet på ét kort og i morgenbeskeden.
+- 📦 **Hvad var der i pakken?** Når den er leveret, kan du sende den videre som filament, en flaske eller en ny ting.
+- 🎉 **Gæster i aften.** Ét tryk, så planlægger [MenuMate](https://github.com/Sipper2901/MenuMate) maden.
+- 🧊 **[RoomMate](https://github.com/Sipper2901/RoomMate)** viser skraldespanden, der skal ud.
+
+Du behøver ikke de andre apps. Er en af dem ikke installeret, vises det, der hører til den, slet ikke.
+
 ## Installation
 
 1. Åbn Marketplace (tidligere HACS) i Home Assistant, tryk på de tre prikker, og vælg **Brugerdefinerede repositories**.

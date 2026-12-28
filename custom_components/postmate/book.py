@@ -21,6 +21,7 @@ SETTINGS: dict[str, Any] = {
     "parcels": True, "days": 7, "hide": True, "ready": False,
     # {town, id, name} hos kommunens selskab, egne tømmeplaner, mailkonti og hvem der har hvad
     "address": None, "plans": [], "mails": [], "people": [], "track": True,
+    "overview": True,  # det, de andre Mate-apps ved om i dag
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
 
@@ -100,6 +101,8 @@ class Book:
         self.out: list[str] = data.get("out") or []  # tømmedage, hvor spandene er stillet ud
         # Den seneste tilstand, vi har sagt til om: {stregkode: {status, day}}
         self.known: dict[str, dict[str, str]] = data.get("known") or {}
+        # Leverede pakker, hvor man har svaret på, hvad der var i: {id: dag}
+        self.placed: dict[str, str] = data.get("placed") or {}
         self.bins: dict[str, Any] = data.get("bins") or {}  # tømmedage hentet hos kommunen
         self.mails: dict[str, str] = data.get("mails") or {}  # den sidst læste mail pr. konto
         self.settings: dict[str, Any] = {**SETTINGS, **(data.get("settings") or {})}
@@ -110,6 +113,7 @@ class Book:
             "notes": self.notes,
             "out": self.out,
             "known": self.known,
+            "placed": self.placed,
             "bins": self.bins,
             "mails": self.mails,
             "settings": self.settings,
@@ -295,12 +299,17 @@ class Book:
             raise BookError("date")
         self.out = [d for d in self.out if d != when] + ([when] if out else [])
 
+    def place(self, key: Any, today: date) -> None:
+        """Pakken er pakket ud, så der bliver ikke spurgt igen."""
+        self.placed[_text(key)] = today.isoformat()
+
     def tidy(self, today: date) -> bool:
         """Fjern det, der er forbi. Sandt, hvis noget blev fjernet."""
         now, before = today.isoformat(), self.dump()
         self.notes = {k: n for k, n in self.notes.items() if not n["until"] or n["until"] >= now}
         self.out = [d for d in self.out if d >= now]
         old = (today - timedelta(days=14)).isoformat()
+        self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
         return self.dump() != before
 
@@ -342,7 +351,7 @@ class Book:
                 {"id": _who(p["id"]), "phone": _text(p["phone"], 255)} for p in _some(raw["people"])
             ]
             new["people"] = [p for p in rows if p["id"] and p["phone"]]
-        for name in ("parcels", "hide", "track"):
+        for name in ("parcels", "hide", "track", "overview"):
             if name in raw:
                 new[name] = bool(raw[name])
         self.settings = new

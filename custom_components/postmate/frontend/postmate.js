@@ -8,7 +8,7 @@ const ICONS = { at_pickup_point: "📦", out_for_delivery: "🚚", problem: "⚠
 const SKY = { sunny: "☀️", "clear-night": "🌙", partlycloudy: "⛅", cloudy: "☁️", rainy: "🌧️", pouring: "🌧️", snowy: "🌨️", "snowy-rainy": "🌨️", fog: "🌫️", lightning: "⛈️", "lightning-rainy": "⛈️", hail: "🌨️", windy: "💨", "windy-variant": "💨", exceptional: "⚠️" };
 const COLORS = ["#4a7fb5", "#c2603f", "#4f8f5b", "#8a5fb0", "#b58a2c", "#c04a7a"];
 const CSS = `
-:host { display: block; color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); --po: #b5452f; --po-soft: color-mix(in srgb, var(--po) 14%, transparent); --line: var(--divider-color, #ddd); --card: var(--ha-card-background, var(--card-background-color, #fff)); }
+:host { display: block; color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); --po: #b5452f; --po-text: color-mix(in srgb, var(--po) 60%, var(--primary-text-color, #222)); --po-soft: color-mix(in srgb, var(--po) 14%, transparent); --line: var(--divider-color, #ddd); --card: var(--ha-card-background, var(--card-background-color, #fff)); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -22,7 +22,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 0 12px; }
 h2 { font-size: 1rem; margin: 22px 2px 8px; }
 h3 { font-size: .95rem; margin: 18px 0 6px; }
 small, .sub { color: var(--secondary-text-color); font-size: .85rem; }
-.link { border: 0; background: none; padding: 0; text-align: left; }
+.link { min-height: 44px; border: 0; background: none; padding: 0; text-align: left; }
 .ico { font-size: 1.6rem; }
 .btn { min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
 .btn.go { background: var(--po); border-color: var(--po); color: #fff; font-weight: 600; }
@@ -61,7 +61,7 @@ ha-card { padding: 14px; }
 .card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; }
 .card h2 span { flex: 1; }
 .card h2 small { font-weight: 400; }
-.card h2 button { width: 44px; height: 44px; margin: -10px -8px -10px 0; border: 0; background: none; font-size: 1.2rem; color: var(--po); }
+.card h2 button { width: 44px; height: 44px; margin: -10px -8px -10px 0; border: 0; background: none; font-size: 1.2rem; color: var(--po-text); }
 .sky { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 2px; }
 .sky b { font-size: 1.25rem; flex: 1; }
 .sky b::first-letter { text-transform: uppercase; }
@@ -82,7 +82,14 @@ ha-card { padding: 14px; }
 h2 + .parcel, h2 + .hold .parcel { border-top: 0; }
 .parcel .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .parcel .t b, .parcel .t small { display: block; }
-.parcel .now { color: var(--po); font-weight: 600; }
+.parcel .now { color: var(--po-text); font-weight: 600; }
+.parcel .tm { flex: none; font-variant-numeric: tabular-nums; }
+.parcel.now b { color: var(--po-text); }
+.parcel.running, .parcel.info { color: var(--secondary-text-color); }
+.unpack { padding: 0 0 12px 2.4rem; }
+.unpack .acts { margin-top: 6px; }
+.hold .unpack .btn { margin: 0; }
+ha-card section.card { padding: 0; margin: 12px 0 0; border: 0; }
 .who { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--po-soft); font-size: .8rem; font-weight: 400; }
 .hold .btn { margin: 0 0 10px 2.4rem; }
 .pin { font-size: 1.3rem; letter-spacing: .08em; font-weight: 700; }
@@ -347,11 +354,41 @@ class Base extends HTMLElement {
     const more = [p.name ? p.carrier : "", p.status === "at_pickup_point" ? p.place : "", this.expected(p)].filter(Boolean).join(" · ");
     const shown = !this.data.settings.hide || (this.shown && this.shown === p.id);
     return `<div class="hold"><button class="parcel" data-act="parcel" data-id="${esc(p.id)}"><span class="ico" aria-hidden="true">${ICONS[p.status]}</span><span class="t"><b>${esc(this.title(p))}${this.who(p.who) ? ` <span class="who">${esc(this.who(p.who))}</span>` : ""}</b><small class="${["at_pickup_point", "out_for_delivery"].includes(p.status) ? "now" : ""}">${this.t(`s_${p.status}`)}</small>${more ? `<small>${esc(more)}</small>` : ""}</span></button>
-      ${p.code && p.status === "at_pickup_point" ? `<button class="btn" data-act="code" data-id="${esc(p.id)}">${shown ? `<span class="pin">${esc(p.code)}</span>` : `🔑 ${this.t("showCode")}`}</button>` : ""}</div>`;
+      ${p.code && p.status === "at_pickup_point" ? `<button class="btn" data-act="code" data-id="${esc(p.id)}">${shown ? `<span class="pin">${esc(p.code)}</span>` : `🔑 ${this.t("showCode")}`}</button>` : ""}${this.unpack(p)}</div>`;
+  }
+
+  /** "Hvad var der i?" Kun når en af apps'ene, der kan bruge svaret, er her. */
+  unpack(p) {
+    if (!(p.unpack || []).length) return "";
+    const names = { filament: this.t("isFilament"), bottle: this.t("isBottle"), new: this.t("isNew") };
+    return `<div class="unpack"><small>${this.t("unpack")}</small><div class="acts">${p.unpack.map((x) => `<button class="btn" data-act="unpack" data-id="${esc(p.id)}" data-url="${esc(x.url)}">${names[x.kind]}</button>`).join("")}<button class="btn" data-act="unpack" data-id="${esc(p.id)}">${this.t("isOther")}</button></div></div>`;
+  }
+
+  go(url) {
+    history.pushState(null, "", url);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
   parcelCard(add = true) {
     return `<section class="card"><h2><span>${this.t("parcels")}</span>${add ? `<button data-act="new-parcel" aria-label="${this.t("addParcel")}">＋</button>` : ""}</h2>${this.data.parcels.map((p) => this.parcel(p)).join("") || `<p class="sub">${this.t("noParcels")}</p>`}</section>`;
+  }
+
+  /** Det, de andre Mate-apps har til i dag. Uden dem er der intet kort. */
+  homeCard() {
+    const { overview, can_guests: guests } = this.data;
+    if (!overview.length && !guests) return "";
+    const rows = overview.map((r) => {
+      const body = `<span class="ico" aria-hidden="true">${esc(r.icon)}</span><span class="t"><b>${esc(r.text)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}</span>${r.when ? `<span class="tm">${esc(this.soon(r.when))}</span>` : ""}`;
+      return r.url || r.entity ? `<button class="parcel ${r.level}" data-act="go" data-url="${esc(r.url)}" data-entity="${esc(r.entity)}">${body}</button>` : `<div class="parcel ${r.level}">${body}</div>`;
+    });
+    return `<section class="card"><h2><span>${this.t("home")}</span></h2>${rows.join("") || `<p class="sub">${this.t("homeQuiet")}</p>`}${guests ? `<div class="acts"><button class="btn" data-act="guests">🎉 ${this.t("guests")}</button></div>` : ""}</section>`;
+  }
+
+  /** Klokkeslæt i dag, ellers også dagen. */
+  soon(iso) {
+    const at = new Date(iso);
+    const day = at.toLocaleDateString("sv", this.zone());
+    return `${day === this.data.today ? "" : `${this.dayName(day)} `}${this.clock(at)}`;
   }
 
   noteCard() {
@@ -371,15 +408,19 @@ class Base extends HTMLElement {
     const start = !set && !this.hasWaste(settings);
     return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => id === "bins" ? say(this.lang, "waste") : ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
       <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<button class="btn go" data-act="settings">${this.t("choose")}</button>` : ""}</section>` : ""}
-        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.parcelCard()}${this.noteCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
+        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.homeCard()}${this.parcelCard()}${this.noteCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
   }
 
   // --- tryk, som alle tre har ---
 
-  act(act, data) {
+  act(act, data, el) {
     const { id } = data;
     if (act === "close") this.dialog.close();
     else if (act === "out") this.do("out", { day: id, out: !!data.out });
+    else if (act === "go" && data.url) this.go(data.url);
+    else if (act === "go") this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: data.entity } }));
+    else if (act === "unpack") this.do("place", { id }).then((ok) => ok && data.url && this.go(data.url));
+    else if (act === "guests" && this.armed(el)) this.do("guests").then((ok) => ok && this.toast(say(this.lang, "guestsOn")));
     else if (act === "code") {
       clearTimeout(this.hiding);
       this.shown = this.shown === id ? null : id;
@@ -711,6 +752,7 @@ class PostMatePanel extends Base {
       <h3>🔔 ${this.t("phones")}</h3>${phones.map((p) => `<label class="check"><input type="checkbox" name="phone" value="${esc(p)}" ${s.phones.includes(p) ? "checked" : ""}>${esc(nice(p))}</label>`).join("") || `<p class="sub">${this.t("noPhones")}</p>`}
       <div class="two"><label>${this.t("wasteHour")}<select name="waste_hour">${this.options(hours, String(s.waste_hour ?? ""))}</select></label><label>${this.t("morning")}<select name="morning">${this.options(hours, String(s.morning ?? ""))}</select></label></div>
       <label class="check"><input type="checkbox" name="parcels" ${s.parcels ? "checked" : ""}>${this.t("tellParcels")}</label>
+      ${Object.keys(this.data.mates).length ? `<input type="hidden" name="has_mates" value="1"><label class="check"><input type="checkbox" name="overview" ${s.overview ? "checked" : ""}>${this.t("overview")}</label><small>${this.t("overviewHint")}</small>` : ""}
       ${phones.length && this.people().length ? `<details ${s.people.length ? "open" : ""}><summary>${this.t("ownPhones")}</summary><small>${this.t("ownPhonesHint")}</small>${this.people().map(([id, name]) => `<label>👤 ${esc(name)}<select data-person="${esc(id)}">${this.options([["", say(this.lang, "none")], ...phones.map((p) => [p, nice(p)])], (s.people.find((x) => x.id === id) || {}).phone || "")}</select></label>`).join("")}</details>` : ""}
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="test">${this.t("test")}</button></div></form>
       <h3>${this.t("backup")}</h3><button class="btn" data-act="backup">💾 ${this.t("backupOpen")}</button>`);
@@ -762,7 +804,7 @@ class PostMatePanel extends Base {
     return this.do("settings", {
       settings: {
         waste: data.getAll("waste"), calendars: data.getAll("calendar").map((id) => ({ id, color: color(id) })), weather: data.get("weather"), days: data.get("days"),
-        waste_hour: data.get("waste_hour"), morning: data.get("morning"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), track: data.has("track"),
+        waste_hour: data.get("waste_hour"), morning: data.get("morning"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), track: data.has("track"), ...(data.has("has_mates") && { overview: data.has("overview") }),
         address: this.place, mails: data.getAll("mail").map((id) => ({ id, who: data.get(`who-${id}`) || "" })),
         plans: [...form.querySelectorAll(".plan")].map((row) => Object.fromEntries(["name", "start", "weeks"].map((k) => [k, row.querySelector(`[data-plan=${k}]`).value]))),
         people: [...form.querySelectorAll("[data-person]")].map((x) => ({ id: x.dataset.person, phone: x.value })).filter((x) => x.phone),
@@ -805,24 +847,29 @@ class PostMateCard extends Base {
     if (this.data) {
       const { today, events, parcels } = this.data;
       const rows = events.filter((e) => e.day === today);
-      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}`;
+      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.homeCard()}`;
     }
     this.main.innerHTML = `<ha-card><h2 style="margin:0 0 6px"><button class="link" data-act="page">📬 ${esc((this.config || {}).title || "PostMate")}</button></h2>${body}</ha-card>`;
   }
 
   act(act, data, el) {
     if (super.act(act, data, el)) return true;
-    if (act === "page" || act === "parcel") {
-      history.pushState(null, "", "/postmate");
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-    }
+    if (act === "page" || act === "parcel") this.go("/postmate");
     return true;
   }
 }
 
-if (!customElements.get("postmate-panel")) {
+const register = () => {
+  if (customElements.get("postmate-panel")) return;
   customElements.define("postmate-panel", PostMatePanel);
   customElements.define("postmate-card", PostMateCard);
-  window.customCards = window.customCards || [];
-  window.customCards.push({ type: "postmate-card", name: "PostMate", description: "Pakker, affald og dagens aftaler / Parcels, waste and today's events", preview: true });
-}
+};
+// Home Assistant skifter sin liste over elementer ud, mens siden starter. Et kort, der melder sig
+// før det, er væk igen ("Konfigurationsfejl"), så vi venter, til siden er klar.
+const ready = (left) => {
+  if (!customElements.get("home-assistant") && left > 0) setTimeout(ready, 40, left - 1);
+  else register();
+};
+ready(250);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: "postmate-card", name: "PostMate", description: "Pakker, affald og dagens aftaler / Parcels, waste and today's events", preview: true });
