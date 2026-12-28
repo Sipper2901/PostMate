@@ -65,6 +65,7 @@ def test_affald() -> None:
     assert is_waste_event("🗑️ Skrald: Rest, Mad") and not is_waste_event("Tandlæge")
     dates = {"2027-01-07": "Mad", "2027-01-02": "Mad", "friendly_name": "x"}
     assert waste_day("on Sat", dates, DAY)[0] == (date(2027, 1, 2), "Mad")
+    assert waste_day("", {"2027-13-40": "Mad"}, DAY) == []
     name = {"friendly_name": "Rest"}
     assert waste_day("2027-01-05", name, DAY) == [(date(2027, 1, 5), "Rest")]
     assert waste_day("3", name, DAY) == [(date(2026, 12, 31), "Rest")]

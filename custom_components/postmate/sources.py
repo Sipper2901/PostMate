@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, tzinfo
@@ -137,7 +138,8 @@ def waste_day(state: Any, attributes: Mapping[str, Any], today: date) -> list[tu
     dates = []
     for key, value in attributes.items():
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)):
-            dates.append((date.fromisoformat(key), _text(value) or name))
+            with contextlib.suppress(ValueError):  # ligner en dato, men er det ikke
+                dates.append((date.fromisoformat(key), _text(value) or name))
     if dates:
         return sorted(dates)
     for value in (attributes.get("next_date"), attributes.get("date"), state):

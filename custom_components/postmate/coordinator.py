@@ -296,6 +296,7 @@ class PostMate:
         return [
             {"day": day, "what": list(dict.fromkeys(w for w in what if w))}
             for day, what in sorted(days.items())
+            if any(what)  # en aftale uden navn siger ikke noget
         ]
 
     def events(self) -> list[dict[str, Any]]:
