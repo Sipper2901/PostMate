@@ -589,6 +589,10 @@ class Base extends HTMLElement {
     return mine ? mine.entity_id : "";
   }
 
+  options(rows, chosen) {
+    return rows.map(([v, name]) => `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(name)}</option>`).join("");
+  }
+
   personSelect(name, chosen) {
     const rows = this.people();
     if (chosen && !rows.some(([id]) => id === chosen)) rows.push([chosen, chosen]);
@@ -1143,10 +1147,6 @@ class PostMatePanel extends Base {
       this.dialog.close();
       this.toast(say(this.lang, "imported"));
     } else el.disabled = false;
-  }
-
-  options(rows, chosen) {
-    return rows.map(([v, name]) => `<option value="${esc(v)}" ${v === chosen ? "selected" : ""}>${esc(name)}</option>`).join("");
   }
 
   field(name, value, extra = "") {
