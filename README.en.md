@@ -97,6 +97,7 @@ There are also sensors for parcels coming, parcels ready to collect and the next
 
 ## Good to know
 
+- **Diagnostics:** if something is wrong, open *Settings → Devices & services → PostMate → ⋮ → Download diagnostics*. The file shows how the app is set up, but no names, addresses, notes or codes.
 - **Everyone signed in to Home Assistant sees the same.** Only choose calendars the whole house may see. Codes are hidden on the screen, but not locked.
 - **A pasted message** is read by your own Home Assistant and not sent anywhere else. Check the fields before saving, as messages vary.
 - **Track parcel** opens the carrier's page or 17TRACK. The number is only sent there when you tap.

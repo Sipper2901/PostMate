@@ -97,6 +97,7 @@ Der er også sensorer for pakker på vej, pakker klar til afhentning og næste t
 
 ## Godt at vide
 
+- **Fejlrapport:** driller noget, så åbn *Indstillinger → Enheder & tjenester → PostMate → ⋮ → Download diagnostik*. Filen viser, hvordan appen er sat op, men ingen navne, adresser, noter eller koder.
 - **Alle, der er logget ind i Home Assistant, ser det samme.** Vælg kun kalendere, som hele huset må se. Koder er skjult på skærmen, men ikke låst.
 - **En indsat besked** bliver læst i dit eget Home Assistant og ikke sendt andre steder. Tjek felterne, før du gemmer, for beskeder ser forskellige ud.
 - **Følg pakken** åbner fragtfirmaets side eller 17TRACK. Først når du trykker, bliver nummeret sendt derhen.

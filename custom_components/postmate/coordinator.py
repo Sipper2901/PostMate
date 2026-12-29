@@ -909,8 +909,10 @@ class PostMate:
                 await self.remind_waste()
             if local.hour == settings["morning"]:
                 await self.good_morning()
-            elif local.hour == settings["task_hour"]:
-                await self.remind_tasks()
+            if local.hour == settings["task_hour"]:
+                # Opgaverne står i morgenbeskeden, men den går kun til de fælles telefoner
+                morning = local.hour == settings["morning"]
+                await self.remind_tasks(settings["phones"] if morning else ())
 
     async def _passing(self, who: str) -> None:
         """Er man lige kommet tæt på pakkeshoppen, og ligger der noget, så sig det nu."""
@@ -1254,7 +1256,7 @@ class PostMate:
                 self.hass, self._push(title, text, tag, actions, phones, url), "postmate task"
             )
 
-    async def remind_tasks(self) -> None:
+    async def remind_tasks(self, but: Iterable[str] = ()) -> None:
         if self.book.away or not self.book.settings["tasks"]:
             return
         rows: dict[str, list[str]] = {}
@@ -1262,6 +1264,8 @@ class PostMate:
             for phone in self._phones_for(task):
                 rows.setdefault(phone, []).append(self._task_line(task))
         for phone, lines in rows.items():
+            if phone in but:
+                continue
             text = "\n".join(lines[:15])
             await self._push(self.say("tasks_today"), text, "postmate-tasks", phones=[phone])
 

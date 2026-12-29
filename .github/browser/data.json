@@ -1,0 +1,42 @@
+{
+  "fill": [
+    {
+      "type": "postmate/do",
+      "action": "task",
+      "data": {
+        "task": {
+          "text": "Støvsug <b>",
+          "day": "2026-01-10"
+        }
+      }
+    },
+    {
+      "type": "postmate/do",
+      "action": "task",
+      "data": {
+        "task": {
+          "text": "Kat",
+          "every": "day"
+        }
+      }
+    },
+    {
+      "type": "postmate/do",
+      "action": "note",
+      "data": {
+        "text": "Husk mælk & \"brød\""
+      }
+    },
+    {
+      "type": "postmate/do",
+      "action": "parcel",
+      "data": {
+        "parcel": {
+          "name": "Sko",
+          "number": "00370712345678901234",
+          "carrier": "postnord"
+        }
+      }
+    }
+  ]
+}
