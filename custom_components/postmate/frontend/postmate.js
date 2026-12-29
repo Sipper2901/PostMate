@@ -503,7 +503,7 @@ class Plain extends HTMLElement {
     const [now, next] = this.data.dinner;
     if (!now) return "";
     const me = this.me();
-    const cook = now.cook ? `👩‍🍳 ${esc(now.who === me && me ? this.t("youCook") : this.t("cooks", { who: now.cook }))}` : this.t("noCook");
+    const cook = now.cook ? `👩‍🍳 ${now.who === me && me ? this.t("youCook") : this.t("cooks", { who: now.cook })}` : this.t("noCook");
     const when = now.start && !now.done ? ` · ${this.t("cookStart", { time: this.clock(now.start) })}` : "";
     const mine = me && now.who !== me && now.people.some((p) => this.sameName(p, me));
     return `<section class="card"><h2><span>🍽️ ${this.t("dinner")}</span></h2><button class="parcel" data-act="dinner" data-id="${esc(now.day)}"><span class="t"><b>${now.dish ? esc(now.dish) : this.t("noDish")}</b><small>${this.dinnerState(now) || `${cook}${when}`}</small></span></button>
@@ -533,7 +533,7 @@ class Plain extends HTMLElement {
     this.open(`${this.head(`🍽️ ${this.t("dinner")}`)}<div id="dinner" data-day="${esc(row.day)}">
       ${rows.length > 1 ? `<div class="chips">${rows.map((r) => seg("dinner", r.day, r === row, this.dayName(r.day))).join("")}</div>` : ""}
       <h3>${row.dish ? esc(row.dish) : this.t("noDish")}</h3>${row.minutes ? `<p class="sub">${this.t("minutes", { n: row.minutes })}</p>` : ""}
-      <h3>👩‍🍳 ${this.t("whoCooks")}</h3><div class="chips">${row.people.map((p) => seg("cook", row.day, p === row.cook, p, `data-who="${esc(p)}"`)).join("")}${seg("cook", row.day, !row.cook, this.t("noPick"), 'data-who=""')}</div>
+      <h3>👩‍🍳 ${this.t("whoCooks")}</h3><div class="chips">${row.people.map((p) => seg("cook", row.day, p === row.cook, p, `data-who="${esc(p)}"`)).join("")}${seg("cook", row.day, !row.cook, say(this.lang, "noPick"), 'data-who=""')}</div>
       ${row.done ? `<p>✓ ${this.t("dinnerDone")}</p>` : !row.can_change ? (row.dish ? `<p class="sub">${this.t("dinnerLeft")}</p>` : `<p class="sub">${this.t("dinnerPlan")}</p>`) : locked ? `<p class="sub">🔒 ${this.t("onlyCook", { who: row.cook })}</p>` : `<h3>${this.t("otherDish")}</h3>
       ${row.state ? `<p role="status">${this.dinnerState(row)}</p>` : ""}
       ${row.options.length ? `<div class="ways">${row.options.map((o) => `<button type="button" data-act="dish" data-id="${esc(row.day)}" data-dish="${esc(o.dish)}" ${busy ? "disabled" : ""}><i aria-hidden="true">🍲</i><span>${esc(o.dish)}</span><small>${this.t("minutes", { n: o.minutes })}</small></button>`).join("")}</div>` : ""}

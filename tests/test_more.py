@@ -120,7 +120,7 @@ async def test_godkend_fra_telefonen(hass, entry) -> None:  # noqa: F811
     assert mate.book.balance(KID) == 2
 
 
-async def test_rejse_og_gaester(hass, entry) -> None:  # noqa: F811
+async def test_rejse_og_gaester(hass, entry, monkeypatch) -> None:  # noqa: F811
     mate = entry.runtime_data
     hass.config.language = "da"
     mate.book.set_settings({"plans": [{"name": "Pap", "start": "2026-12-30", "weeks": 2}]})
@@ -137,6 +137,8 @@ async def test_rejse_og_gaester(hass, entry) -> None:  # noqa: F811
     assert any(t["text"] == "Dæk bord til 6" for t in mate.book.tasks.values())
     assert await mate.party({"adults": 4, "children": 2, "tidy": True}) == []
     assert await mate.party({"adults": 4, "tidy": False}) == []
+    monkeypatch.setattr("custom_components.postmate.book.MAX_TASKS", len(mate.book.tasks))
+    assert "ikke plads" in (await mate.party({"adults": 9, "tidy": True}))[0]
 
 
 async def test_kom_i_gang(hass, entry) -> None:  # noqa: F811
