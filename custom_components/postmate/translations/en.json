@@ -202,5 +202,15 @@
         "month": "Every month"
       }
     }
+  },
+  "issues": {
+    "phone": {
+      "title": "PostMate can't send to {phone}",
+      "description": "The phone \"{phone}\" is chosen in PostMate, but it no longer exists in Home Assistant, so its notifications aren't sent. Open the Home Assistant app on the phone, or choose another phone in PostMate's settings."
+    },
+    "bins": {
+      "title": "PostMate can't fetch the collection days",
+      "description": "The waste company's site hasn't answered for a day, so PostMate shows the days it fetched last. It usually fixes itself. If it doesn't, choose the address again in PostMate."
+    }
   }
 }
