@@ -13,11 +13,13 @@
 - 🗑️ **Stil ud i aften.** Dagen før tømning står det øverst, hvilke spande der skal ud. Tryk *Sat ud*, så ved alle i huset det.
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
 - 🏆 **Point og trofæer.** Giv en opgave point, så får den, der klarer den, både XP og point at bruge. XP giver nye niveauer og over 900 trofæer med hver sit billede.
-- 🛍️ **Butikken.** Brug pointene på noget rart: over 300 ting på 11 hylder, fx mad, fritid, ture, familie, børn, kærester og små fordele i spillet. Ret priserne, og tilføj jeres egne ting. Et køb skal bekræftes og kan fortrydes i to minutter.
+- 🛍️ **Butikken.** Brug pointene på noget rart: knap 600 ting på 12 hylder, fx mad, fritid, ture, familie, børn, kærester og små fordele i spillet. Hylden 18+ kan kun ses af voksne, der er logget ind som sig selv, og beskeder på telefonen siger ikke, hvad der er købt fra den. Ret priserne, og tilføj jeres egne ting. Det, du sletter, kommer ikke igen med en opdatering, men kan gendannes enkeltvis eller på én gang under *Standardvarer*. Et køb skal bekræftes og kan fortrydes i to minutter.
 - 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
 - 🌠 **Ønsker.** Mangler der noget i butikken, kan børnene ønske det. En voksen sætter prisen og lægger det på hylden.
 - 📋 **Opgavepakker.** Flere opgaver, der hører sammen, fx *Rengøring fredag*, med point og XP. Læg dem alle på tavlen med ét tryk, og lav jeres egne.
 - 📷 **Godkend med et billede.** Klarer en anden din opgave, tager de et billede af det. Du får det på telefonen og siger ja eller nej, og først ved et ja får de pointene. Et nej åbner opgaven igen. En anden voksen kan også svare, og under tandhjulet kan du slå billedet eller godkendelsen fra.
+- 🎁 **Hvem giver det købte?** Når nogen køber en ting i butikken, vælger man, hvem der skal give den, og hvornår: nu, en dag eller et klokkeslæt. De får besked, bliver mindet om det og trykker *Givet*. En ting kan også have faste personer, som altid bliver foreslået.
+- 🔐 **Egne administratorer.** Vælg selv, hvem der må rette point, priser og indstillinger, også selv om andre er administratorer i Home Assistant.
 - ⚖️ **Forskellige point.** Den samme opgave kan give flere point til den yngste end til den store.
 - 🧺 **Maskinerne siger selv til.** Når opvaskemaskinen, vaskemaskinen eller tørretumbleren er færdig, kommer opgaven med at tømme den selv på tavlen. Den går på skift mellem dem, der er hjemme, og den, der var ude, står først næste gang. Virker med maskiner, der har en sensor for, hvad de laver, fx fra Home Connect, Miele, LG og Samsung, og med almindelige maskiner, som [WattMate](https://github.com/Sipper2901/WattMate) følger på en måler.
 - 📱 **Hver sin telefon.** Nye opgaver, og opgaver der venter på et svar, går til den rigtige persons telefon. Mangler svaret næste dag, kommer der en påmindelse. PostMate finder selv telefonen, eller du vælger den under tandhjulet.
@@ -34,7 +36,7 @@
 - 🔑 **Koder er skjult**, til man trykker, så gæster ikke ser dem.
 - 📌 **Opslag** til dem derhjemme.
 - 💬 **Spørg nogen på deres telefon.** Skriv et opslag, vælg personen, og få svaret tilbage på tavlen. De kan svare med ét tryk eller skrive selv.
-- ☑️ **Opgaver til hinanden.** Giv en opgave til en eller flere, sæt en dag på, og lad den gentage sig eller gå på skift. Tavlen viser, hvad der mangler, er i gang og er lavet. Den er også en huskeliste i Home Assistant og et eget kort.
+- ☑️ **Opgaver til hinanden.** Giv en opgave til en eller flere, sæt en dag og et klokkeslæt på, eller vælg *Nu*, hvis det haster. Lad den gentage sig eller gå på skift. Der kommer en besked en halv time før klokkeslættet, og når det er nu. Noten og de seneste kommentarer står direkte på sedlen. Tavlen viser, hvad der mangler, er i gang og er lavet. Den er også en huskeliste i Home Assistant og et eget kort.
 - 🎨 **Din egen opslagstavle.** Kork med nåle, whiteboard med magneter, kridttavle, filt, træ, skifer eller en tørresnor med klemmer. Vælg også papir, farver og skrift.
 - 🖥️ **Gangskærm:** stort ur, fuld skærm, mørk om natten. Skærmen husker det selv efter en genstart.
 - ☔ **Vejret**, og hvornår det begynder at regne.
@@ -45,7 +47,7 @@
 
 | | Kilde |
 |---|---|
-| Affald | PostMate henter selv tømmedage i 43 danske kommuner, se listen herunder. Tryk på tandhjulet og *Skraldespande*, så viser den vej for vej |
+| Affald | PostMate henter selv tømmedage i 43 danske kommuner, se listen herunder. Tryk på tandhjulet og *Skraldespande*, så viser den vej for vej. Adressen er spandens egen og behøver ikke være jeres, og der kan være op til 5, fx når spanden står ved et andet nummer |
 | Affald alle andre steder | Din egen plan, fx restaffald hver 2. torsdag. Den virker i hele verden. Eller en kalender i Home Assistant, også et kalenderlink (ics) med Home Assistants egen Fjernkalender |
 | Aftaler | Alle kalendere i Home Assistant: Google, iCloud, CalDAV, Outlook, lokale osv. |
 | PostNord, GLS, Danske Fragtmænd, Budbee | PostMate følger dem selv med pakkenummeret. Ingen konto |
@@ -108,7 +110,7 @@ Der er også et kort til dine dashboards. Det hedder **PostMate**.
 |---|---|
 | `postmate.add_parcel` | Sætter en pakke på skærmen. `name`, og valgfrit `number`, `carrier`, `place`, `code`, `day` og `who` (en person) |
 | `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag. Med `who` kommer det på deres telefon, og med `ask` bliver de bedt om at svare. `choices` er knapperne |
-| `postmate.add_task` | Laver en opgave. `text`, og valgfrit `who`, `day`, `every`, `turn`, `high` og `note` |
+| `postmate.add_task` | Laver en opgave. `text`, og valgfrit `who`, `day`, `time`, `now`, `every`, `turn`, `high` og `note` |
 | `postmate.get_overview` | Svarer med pakker, affald, aftaler og opslag. Koder er ikke med |
 
 Der er også sensorer for pakker på vej, pakker klar til afhentning og næste tømning.
@@ -124,6 +126,6 @@ Der er også sensorer for pakker på vej, pakker klar til afhentning og næste t
 - **Aftaler og vejr** hentes hvert kvarter, tømmedage to gange i døgnet.
 - **Skærmen holdes tændt**, hvor browseren tillader det. Det kræver normalt https. Ellers skal det slås til på tabletten.
 - Gangskærmen er mørk fra kl. 22 til 6.
-- Kun administratorer kan ændre indstillinger. Alle kan tilføje pakker og opslag.
+- Kun administratorer kan ændre indstillinger. Alle kan tilføje pakker og opslag. Under tandhjulet kan du vælge, hvem der er administrator i PostMate, så det ikke er alle husets administratorer i Home Assistant. Vælg også, om kun de må bestemme point, priser og bonus. Husets ejer kan altid komme ind.
 
 Tak til [ha-parcel-integrations og affalddk](THIRD_PARTY.md) for viden om, hvordan tjenesterne svarer.

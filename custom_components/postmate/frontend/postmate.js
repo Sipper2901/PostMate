@@ -132,7 +132,7 @@ h2 + .task, .tabs + .task { border-top: 0; }
 .task .open { flex: 1; min-width: 0; min-height: 48px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .task .open b, .task .open small { display: block; }
 .task .said { display: -webkit-box; margin-top: 4px; font-size: .85rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.task small.late { color: var(--error-color, #b3261e); font-weight: 600; }
+.task small.late, .post small.late { color: var(--error-color, #b3261e); font-weight: 600; }
 .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; align-items: start; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 header + main > .tabs:first-child { margin-top: 12px; }
@@ -627,8 +627,46 @@ class Plain extends HTMLElement {
   /** "Senest i morgen", "Skulle være lavet 3. dec." */
   dueText(task) {
     if (task.done || !task.day) return "";
-    if (task.day < this.data.today) return this.t("taskLate", { day: this.date(task.day) });
-    return this.t("taskDue", { day: this.low(task.day) });
+    if (task.time === "now" && task.day === this.data.today) return `⚡ ${this.t("now")}`;
+    const day = this.when(task.day, task.time);
+    return this.t(this.isLate(task) ? "taskLate" : "taskDue", { day });
+  }
+
+  isLate({ day, time }) {
+    const { today } = this.data;
+    return day < today || (day === today && !!time && time !== "now" && time < this.hour());
+  }
+
+  /** "i dag kl. 17:30" midt i en sætning */
+  when(day, time) {
+    const name = day < this.data.today ? this.date(day) : this.low(day);
+    return time && time !== "now" ? say(this.lang, "atTime", { day: name, time: this.at(time) }) : name;
+  }
+
+  /** Nu, en dag, eventuelt med klokkeslæt, eller lige meget. Fælles for opgaver og køb. */
+  moment(day, time) {
+    const { today } = this.data;
+    const now = time === "now";
+    const days = [["now", `⚡ ${say(this.lang, "now")}`], ["", say(this.lang, "noDay")], [today, say(this.lang, "today")], [this.plus(today, 1), say(this.lang, "tomorrow")]];
+    const other = !now && day && !days.some(([d]) => d === day);
+    return `<div class="pails">${days.map(([d, name]) => `<label><input type="radio" name="quick" value="${d}" ${(now ? "now" : day || "") === d ? "checked" : ""}>${esc(name)}</label>`).join("")}<label><input type="radio" name="quick" value="-" ${other ? "checked" : ""}>${this.t("otherDay")}</label></div>
+      <div id="day" hidden><input type="date" name="day" aria-label="${this.t("deadline")}" value="${esc(now ? today : day || today)}"></div>
+      <label id="clock" hidden>🕐 ${this.t("clock")}<input type="time" name="time" value="${esc(now ? "" : time)}"></label>`;
+  }
+
+  /** Vis dagen og klokkeslættet, når de kan bruges. */
+  fitMoment(form) {
+    const data = new FormData(form);
+    const quick = data.get("quick");
+    form.querySelector("#day").hidden = quick !== "-";
+    form.querySelector("#clock").hidden = quick === "now" || (!quick && !data.get("every"));
+  }
+
+  readMoment(data) {
+    const quick = data.get("quick");
+    if (quick === "now") return { day: "", time: "now" };
+    const day = quick === "-" ? data.get("day") : quick || "";
+    return { day, time: day || data.get("every") ? data.get("time") || "" : "" };
   }
 
   /** "i morgen" midt i en sætning */
@@ -643,7 +681,7 @@ class Plain extends HTMLElement {
     const more = [did ? this.t("doneBy", { who: did }) : "", task.status === "doing" ? this.t("t_doing") : "", task.every ? `🔁 ${this.t(`r_${task.every}`)}` : "", this.taskPrice(task), this.waitsFor(task) && `⏳ ${this.waitsFor(task)}`].filter(Boolean).join(" · ");
     const due = this.dueText(task);
     return `<div class="task slip ${task.status}" ${this.slip(task.id, this.turn(task)[0])}><button class="tick" data-act="${task.done ? "task-open" : "task-done"}" data-id="${esc(task.id)}" aria-label="${this.t(task.done ? "t_reopen" : "t_finish", { text: task.text })}"><i aria-hidden="true">✓</i></button>
-      <button class="open" data-act="task" data-id="${esc(task.id)}"><b>${task.high ? "❗ " : ""}${esc(task.text)}${names.map((x) => ` <span class="who">${esc(x)}</span>`).join("")}</b>${due ? `<small class="${task.day < this.data.today ? "late" : ""}">${due}</small>` : ""}${more ? `<small>${more}</small>` : ""}${this.said(task)}</button></div>`;
+      <button class="open" data-act="task" data-id="${esc(task.id)}"><b>${task.high ? "❗ " : ""}${esc(task.text)}${names.map((x) => ` <span class="who">${esc(x)}</span>`).join("")}</b>${due ? `<small class="${this.isLate(task) || task.time === "now" ? "late" : ""}">${due}</small>` : ""}${more ? `<small>${more}</small>` : ""}${this.said(task)}</button></div>`;
   }
 
   /** Noten og de seneste kommentarer, så man ser dem uden at åbne opgaven. */
@@ -713,14 +751,12 @@ class Plain extends HTMLElement {
   taskForm(task) {
     const isNew = !task.id;
     const who = task.who || [];
-    const days = [["", say(this.lang, "noDay")], [this.data.today, say(this.lang, "today")], [this.plus(this.data.today, 1), say(this.lang, "tomorrow")]];
     const known = this.people();
     who.filter((x) => !known.some(([id]) => id === x)).forEach((x) => known.push([x, x]));
     this.open(`${this.head(this.t(isNew ? "addTask" : "editTask"))}<form>
       <label>${this.t("task")}<textarea name="text" rows="2" maxlength="${isNew ? 3000 : 200}" required placeholder="${this.t("taskFor")}">${esc(task.text || "")}</textarea></label>${isNew ? `<small>${this.t("taskLines")}</small>` : ""}
       ${known.length ? `<h3>👤 ${this.t("whoDoes")}</h3><div class="pails">${known.map(([id, name]) => `<label><input type="checkbox" name="who" value="${esc(id)}" ${who.includes(id) ? "checked" : ""}>${esc(name)}</label>`).join("")}</div><small>${this.t("whoHint")}</small>` : ""}
-      <h3>📅 ${this.t("deadline")}</h3><div class="pails">${days.map(([day, name]) => `<label><input type="radio" name="quick" value="${day}" ${(task.day || "") === day ? "checked" : ""}>${esc(name)}</label>`).join("")}<label><input type="radio" name="quick" value="-" ${task.day && !days.some(([d]) => d === task.day) ? "checked" : ""}>${this.t("otherDay")}</label></div>
-      <div id="day" hidden><input type="date" name="day" aria-label="${this.t("deadline")}" value="${esc(task.day || this.data.today)}"></div>
+      <h3>📅 ${this.t("deadline")}</h3>${this.moment(task.day || "", task.time || "")}
       <label>🔁 ${this.t("repeat")}<select name="every">${this.options([["", say(this.lang, "never")], ...["day", "week", "weeks", "month"].map((x) => [x, say(this.lang, `r_${x}`)])], task.every || "")}</select></label>
       <label class="check" id="turn" hidden><input type="checkbox" name="turn" ${task.turn ? "checked" : ""}>${this.t("takeTurns")}</label>
       <label class="check"><input type="checkbox" name="high" ${task.high ? "checked" : ""}>❗ ${this.t("important")}</label>
@@ -730,17 +766,16 @@ class Plain extends HTMLElement {
     const form = this.dialog.querySelector("form");
     const fit = () => {
       const data = new FormData(form);
-      form.querySelector("#day").hidden = data.get("quick") !== "-";
+      this.fitMoment(form);
       form.querySelector("#turn").hidden = !data.get("every") || data.getAll("who").length < 2;
     };
     form.addEventListener("input", fit);
     fit();
     this.onSave = async (data) => {
-      const quick = data.get("quick");
       // Rækkefølgen i turnusen bliver, som den var
       const on = data.getAll("who");
       const people = [...who.filter((x) => on.includes(x)), ...on.filter((x) => !who.includes(x))];
-      const saved = { id: task.id || "", text: data.get("text"), note: data.get("note"), who: people, day: quick === "-" ? data.get("day") : quick || "", every: data.get("every"), turn: data.has("turn") && people.length > 1, high: data.has("high"), ...(data.has("stars") && { own: this.readOwn(data), stars: data.get("stars"), xp: data.get("xp") }) };
+      const saved = { id: task.id || "", text: data.get("text"), note: data.get("note"), who: people, ...this.readMoment(data), every: data.get("every"), turn: data.has("turn") && people.length > 1, high: data.has("high"), ...(data.has("stars") && { own: this.readOwn(data), stars: data.get("stars"), xp: data.get("xp") }) };
       if (await this.do("task", { task: saved })) this.dialog.close();
     };
   }

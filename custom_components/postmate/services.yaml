@@ -60,6 +60,12 @@ add_task:
     day:
       selector:
         date:
+    time:
+      selector:
+        time:
+    now:
+      selector:
+        boolean:
     every:
       selector:
         select:

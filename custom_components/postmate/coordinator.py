@@ -48,7 +48,9 @@ from .const import (
     STORAGE_VERSION,
     TASK_DONE,
 )  # fmt: skip
+from .fields import NOW
 from .game import PHOTO, level
+from .goods import PRIVATE, STANDARD
 from .message import carrier_of, read_mail
 from .speak import Speak, listed
 from .trophies import TROPHIES
@@ -60,6 +62,7 @@ GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for 
 URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
 REGRET = timedelta(minutes=10)  # så længe kan et barn selv fjerne krydset ved en opgave
 MAX_PHOTOS, LOOSE = 300, 3600  # sekunder, før et billede, ingen bruger, bliver slettet
+SOON = (timedelta(minutes=30), timedelta(0))  # så længe før et klokkeslæt bliver der mindet om det
 PAUSE = timedelta(minutes=10)  # nogle maskiner melder færdig flere gange i træk
 NEAR = 400  # meter fra pakkeshoppen
 NIGHT = range(6)  # timer, hvor der ikke bliver spurgt
@@ -86,6 +89,17 @@ SAY = {
     "task_for": ("Ny opgave til {who}: {text}", "New task for {who}: {text}"),
     "task_from": ("Fra {who}", "From {who}"),
     "task_day": ("Senest {day}", "Due {day}"),
+    "task_time": ("Senest {day} kl. {time}", "Due {day} at {time}"),
+    "now": ("Nu", "Now"),
+    "now_line": ("⚡ Det skal gøres nu", "⚡ It needs doing now"),
+    "now_all": ("⚡ Nu: {text}", "⚡ Now: {text}"),
+    "at_time": ("kl. {time}", "at {time}"),
+    "at_day": ("{day} kl. {time}", "{day} at {time}"),
+    "soon": ("Om lidt, kl. {time}: {text}", "Soon, at {time}: {text}"),
+    "its_time": ("Det er nu: {text}", "It's time: {text}"),
+    "soon_text": ("Mangler stadig at blive gjort", "Still to be done"),
+    "give_at": ("Skal gives {when}", "To be given {when}"),
+    "give_now": ("⚡ Det skal gives nu", "⚡ It should be given now"),
     "task_done": ("Lavet: {text}", "Done: {text}"),
     "task_did": ("{who} har lavet den.", "{who} did it."),
     "task_closed": ("Den er lavet.", "It is done."),
@@ -192,6 +206,7 @@ SAY = {
     "give_line": ("{what} til {who}", "{what} to {who}"),
     "give_wait": ("Mangler at blive givet: {n}", "Still to be given: {n}"),
     "got": ("Du har fået: {what}", "You got: {what}"),
+    "secret": ("🔥 noget fra 18+", "🔥 something from 18+"),
     "refund": ("Du fik {n} point tilbage", "You got {n} points back"),
     "bonus": ("Bonus til dig: {what}", "A bonus for you: {what}"),
     "bonus_points": ("{n} point", "{n} points"),
@@ -313,6 +328,7 @@ class PostMate:
         self._shift = timedelta(seconds=random.randrange(600))  # ikke alle hjem på én gang
         self._bins_late: set[str] = set()  # adresser, der ikke svarer
         self._http: Any = None
+        self._clock = dt_util.utcnow()  # hertil er der set efter klokkeslæt
         self._soon: CALLBACK_TYPE | None = None
         self._near: set[tuple[str, str]] = set()  # (person, zone), når de er ved pakkeshoppen
         self._told: dict[str, str] = {}  # person -> den dag, de sidst fik besked ved shoppen
@@ -460,9 +476,10 @@ class PostMate:
                 note = note if row["status"] == "at_pickup_point" else ""
                 rows.append({"id": row["id"], "icon": icon, "text": text, "note": note})
         rows += [
-            {"id": task["id"], "icon": "☑️", "text": task["text"], "note": self.names(task)}
+            {"id": task["id"], "icon": "⚡" if task["time"] == NOW else "☑️", "text": task["text"],
+             "note": self.names(task), "when": at.isoformat() if (at := self.at(task)) else ""}
             for task in self.due()[:10]
-        ]
+        ]  # fmt: skip
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
 
     def find(self) -> list[dict[str, Any]]:
@@ -1014,7 +1031,10 @@ class PostMate:
             "own_phones": self.own_phones(),
             "stars": {k: self.book.balance(k) for k in settings["players"]},
             "game": self.book.standing(self.today),
-            "shop": [{"id": k, **x} for k, x in (self.book.shop or {}).items()],
+            "shop": [
+                {"id": k, **{n: v for n, v in x.items() if n != "std"}}
+                for k, x in (self.book.shop or {}).items()
+            ],
             "pots": [{"id": k, **x} for k, x in self.book.pots.items()],
             "wishes": [{"id": k, **x} for k, x in self.book.wishes.items()],
             "packs": [{"id": k, **x} for k, x in (self.book.packs or {}).items()],
@@ -1110,6 +1130,7 @@ class PostMate:
 
     async def _minute(self, moment: datetime) -> None:
         local = self.now.astimezone(self.zone)
+        await self.remind_clock()
         if local.minute % 15 == 0:
             await self.fetch()
             await self.check_parcels()
@@ -1351,6 +1372,16 @@ class PostMate:
             t for t in self.book.all_tasks() if not t["done"] and t["day"] and t["day"] <= today
         ]
 
+    def at(self, task: Mapping[str, Any]) -> datetime | None:
+        """Klokkeslættet, opgaven skal være lavet, eller None, når den bare har en dag."""
+        if not task["day"] or task["time"] in ("", NOW):
+            return None
+        return datetime.fromisoformat(f"{task['day']}T{task['time']}").replace(tzinfo=self.zone)
+
+    def overdue(self, task: Mapping[str, Any]) -> bool:
+        at = self.at(task)
+        return at < self.now if at else task["day"] < self.today.isoformat()
+
     def _own_phones(self, people: Iterable[str]) -> list[str]:
         phones = self.own_phones()
         return [phones[who] for who in dict.fromkeys(people) if who in phones]
@@ -1376,14 +1407,23 @@ class PostMate:
         # En anden kan have slettet den, mens der blev gemt
         rows = [t for key in keys if (t := self.book.tasks.get(key)) and not t["done"]]
         people = [w for w in (self.turn(rows[0]) if rows else []) if w not in before and w != by]
-        if not people or not self.book.settings["tasks"]:
+        if not rows or not self.book.settings["tasks"]:
             return
+        now = rows[0]["time"] == NOW
+        if now and not rows[0]["who"] and not before:  # den haster, og den er for alle
+            people = [w for w in self.book.settings["players"] if w != by]
+        if not people:
+            return
+        level = "now" if now else "normal"
         text = " · ".join(t["text"] for t in rows)[:300]
         first, actions = rows[0], None
         lines = [self.say("task_from", who=who)] if (who := self.name(by)) else []
-        if first["day"]:
+        if now:
+            lines.insert(0, self.say("now_line"))
+        elif first["day"]:
             day = date.fromisoformat(first["day"])
-            lines.append(self.say("task_day", day=f"{day.day}/{day.month}"))
+            key = "task_time" if first["time"] else "task_day"
+            lines.append(self.say(key, day=f"{day.day}/{day.month}", time=first["time"]))
         if first["note"]:
             lines.append(first["note"][:200])
         if len(keys) == 1:
@@ -1395,7 +1435,8 @@ class PostMate:
                 if own
                 else self.say("task_for", who=self.name(person), text=text)
             )
-            self._later(title, "\n".join(lines), f"postmate-{keys[0]}", actions, phones, keys[0])
+            body, tag = "\n".join(lines), f"postmate-{keys[0]}"
+            self._later(title, body, tag, actions, phones, keys[0], level=level)
 
     def late(self, key: str, by: str) -> None:
         """Et barn kan ikke fjerne krydset igen, når pointene måske er brugt. Det kan en voksen."""
@@ -1435,7 +1476,8 @@ class PostMate:
             self.late(key, by)
         had, levels = {r["id"] for r in self.book.stars}, self._levels()
         hour = self.now.astimezone(self.zone).hour
-        if not self.book.move_task(key, status, by, self.today, hour, photo):
+        minute = self.now.astimezone(self.zone).minute
+        if not self.book.move_task(key, status, by, self.today, hour, photo, minute):
             return
         task = self.book.tasks[key]
         if status == "done":
@@ -1673,46 +1715,78 @@ class PostMate:
 
     # --- butikken --------------------------------------------------------------------------
 
+    def what(self, row: Mapping[str, Any]) -> str:
+        """Det købte, som det må stå på en telefon, der ligger fremme."""
+        return self.say("secret") if row["shelf"] == "adult" else row["text"]
+
+    def seen_by(self, data: dict[str, Any], who: str) -> dict[str, Any]:
+        """Kæreste vises ikke for børn, og 18+ kun for voksne, vi ved, hvem er. En fælles skærm
+        kan se, at der er købt noget, men ikke hvad."""
+        adult, kid = self.book.adult(who), who in self.book.settings["kids"]
+        hide = () if adult else PRIVATE if kid else ("adult",)
+
+        def quiet(row: dict[str, Any]) -> dict[str, Any]:
+            return {**row, "text": self.say("secret")} if row["shelf"] in hide else row
+
+        return {
+            **data,
+            "adult": adult,
+            "shop": [x for x in data["shop"] if x["shelf"] not in hide],
+            "bought": [quiet(r) for r in data["bought"] if not (kid and r["shelf"] in hide)],
+            "star_rows": [quiet(r) for r in data["star_rows"]],
+        }
+
     @callback
     def _ask_givers(self, row: Mapping[str, Any], people: Iterable[str], by: str) -> None:
         """Sig det til hver af dem, der skal give det købte."""
+        level = "now" if row["at"] == NOW else "normal"
         buyer = self.name(row["who"]) or "?"
         actions = [{"action": SERVED + row["id"], "title": self.say("served")}]
-        text = self.say("give_text", who=buyer, n=-row["stars"])
+        text = self.say("give_text", who=buyer, n=-row["stars"]) + self._give_when(row)
         tag = f"postmate-{row['id']}"
         for person in people:
             if person == by:
                 continue
             own, phones = self._phones_to(person, row["who"])
-            title = self.say("give", what=row["text"])
+            title = self.say("give", what=self.what(row))
             if not own:
-                title = self.say("give_for", who=self.name(person) or "?", what=row["text"])
-            self._later(title, text, tag, actions, phones, row["who"], "game")
+                title = self.say("give_for", who=self.name(person) or "?", what=self.what(row))
+            self._later(title, text, tag, actions, phones, row["who"], "game", level=level)
 
-    async def set_givers(self, key: str, to: Any, by: str) -> None:
-        before = list(self.book.bought(key)["to"])
-        row = self.book.set_givers(key, to, by)
+    def _give_when(self, row: Mapping[str, Any]) -> str:
+        if row["at"] == NOW:
+            return "\n" + self.say("give_now")
+        return "\n" + self.say("give_at", when=self.when(row["at"])) if row["at"] else ""
+
+    async def set_givers(self, key: str, to: Any, by: str, at: Any = None) -> None:
+        old = self.book.bought(key)
+        before, was = list(old["to"]), old["at"]
+        row = self.book.set_givers(key, to, by, at)
         await self.changed()
         gone = self._own_phones(w for w in before if w not in row["to"])
         self.entry.async_create_background_task(self.hass, self._clear(key, gone), "postmate clear")
-        self._ask_givers(row, [w for w in row["to"] if w not in before], by)
+        # Er tiden flyttet, skal de, der allerede har den, også vide det
+        self._ask_givers(row, [w for w in row["to"] if w not in before or row["at"] != was], by)
 
-    async def buy(self, key: str, who: str, by: str, to: Any = None) -> dict[str, Any]:
+    async def buy(
+        self, key: str, who: str, by: str, to: Any = None, at: Any = ""
+    ) -> dict[str, Any]:
         """Køb, og sig det til dem, der skal give det."""
-        row = self.book.buy(key, who, by, self.today, to)
+        row = self.book.buy(key, who, by, self.today, to, at)
         if self.book.shop[key]["effect"]:  # en superkraft virker med det samme
             self.regrets.forget()
         await self.changed()
-        data = {"who": who, "item": row["text"], "points": -row["stars"], "to": row["to"]}
+        data = {"who": who, "item": self.what(row), "points": -row["stars"], "to": row["to"]}
+        data["at"] = row["at"]
         self.hass.bus.async_fire("postmate_bought", data)
         if row["to"]:
             self._ask_givers(row, row["to"], by)
             return {"id": row["id"]}
-        title = self.say("bought", who=self.name(who) or "?", what=row["text"])
+        title = self.say("bought", who=self.name(who) or "?", what=self.what(row))
         actions = [{"action": SERVED + row["id"], "title": self.say("served")}]
-        text = self.say("bought_text", n=-row["stars"])
-        tag = f"postmate-{row['id']}"
-        self._later(title, text, tag, actions, self._grown_phones(who), who, "game")
+        text = self.say("bought_text", n=-row["stars"]) + self._give_when(row)
+        tag, level = f"postmate-{row['id']}", "now" if row["at"] == NOW else "normal"
+        self._later(title, text, tag, actions, self._grown_phones(who), who, "game", level=level)
         return {"id": row["id"]}
 
     def _grown_phones(self, but: str = "") -> list[str]:
@@ -1751,10 +1825,21 @@ class PostMate:
         item = self.book.shop[key]
         await self.changed()
         if wish and wish["who"] and wish["who"] != by:
-            title = self.say("wish_on", what=f"{item['icon']} {item['name']}")
+            what = self.what({"shelf": item["shelf"], "text": f"{item['icon']} {item['name']}"})
+            title = self.say("wish_on", what=what)
             text, phones = self.say("bought_text", n=item["price"]), self._own_phones([wish["who"]])
             self._later(title, text, f"postmate-wish-{key}", None, phones, wish["who"], "game")
         return key
+
+    def gone_goods(self, by: str) -> list[dict[str, Any]]:
+        """De slettede standardvarer til skærmen."""
+        lang, adult = 0 if self.danish else 1, self.book.adult(by)
+        rows = [(std, STANDARD[std]) for std in self.book.gone_goods()]
+        return [
+            {"id": std, "shelf": row[0], "icon": row[1], "name": row[2 + lang], "price": row[4]}
+            for std, row in rows
+            if adult or row[0] != "adult"
+        ]
 
     async def use_pack(self, key: str, raw: Mapping[str, Any], by: str) -> list[str]:
         """Læg alle opgaverne på tavlen på én gang. Går én galt, kommer ingen af dem på."""
@@ -1778,11 +1863,11 @@ class PostMate:
         self.entry.async_create_background_task(self.hass, gone, "postmate clear")
         if row["who"] == by:
             return
-        title = self.say("got", what=row["text"])
+        title = self.say("got", what=self.what(row))
         if not ok:
             title = self.say("refund", n=-row["stars"])
         phones = self._own_phones([row["who"]])
-        self._later(title, row["text"], f"postmate-{key}", None, phones, row["who"], "game")
+        self._later(title, self.what(row), f"postmate-{key}", None, phones, row["who"], "game")
 
     @callback
     def _judges(self, row: Mapping[str, Any]) -> list[str]:
@@ -1897,13 +1982,14 @@ class PostMate:
         key: str,
         what: str = "task",
         image: str = "",
+        level: str = "normal",
     ) -> None:
         """Send uden at skærmen venter på telefonerne."""
         if phones:
             url = f"/{PANEL_URL}?{what}={key}"
             self.entry.async_create_background_task(
                 self.hass,
-                self._push(title, text, tag, actions, phones, url, image=image),
+                self._push(title, text, tag, actions, phones, url, level, image),
                 "postmate task",
             )
 
@@ -1937,12 +2023,14 @@ class PostMate:
         await self.remind_givers()
 
     async def remind_givers(self) -> None:
-        """Mind dem, der har fået opgaven, om det, der er købt og ikke givet endnu."""
+        """Mind om det, der er købt og ikke givet endnu. Er det valgt til senere, venter det."""
+        today = self.today.isoformat()
         rows: dict[str, list[str]] = {}
         for row in self.book.stars:
-            if row["open"] and row["to"] and row["day"] < self.today.isoformat():
-                line = self.say("give_line", what=row["text"], who=self.name(row["who"]) or "?")
-                for phone in self._own_phones(row["to"]):
+            planned = row["at"][:10] if row["at"] not in ("", NOW) else ""
+            if row["open"] and (planned <= today if planned else row["to"] and row["day"] < today):
+                line = self.say("give_line", what=self.what(row), who=self.name(row["who"]) or "?")
+                for phone in self._giving(row) if planned else self._own_phones(row["to"]):
                     rows.setdefault(phone, []).append(line)
         for phone, lines in rows.items():
             title, text = self.say("give_wait", n=len(lines)), "\n".join(lines[:15])
@@ -1956,8 +2044,55 @@ class PostMate:
         )
 
     def _task_line(self, task: Mapping[str, Any]) -> str:
-        late = task["day"] < self.today.isoformat()
-        return "☑️ " + (self.say("task_late", text=task["text"]) if late else task["text"])
+        text, time = task["text"], task["time"]
+        if self.overdue(task):
+            return "☑️ " + self.say("task_late", text=text)
+        if time == NOW:
+            return self.say("now_all", text=text)
+        return f"☑️ {text}" + (f" ({self.say('at_time', time=time)})" if time else "")
+
+    async def remind_clock(self) -> None:
+        """Mind om det, der har et klokkeslæt: en halv time før, og når det er nu."""
+        since, now = self._clock, self.now
+        self._clock = now
+        if self.book.away or not self.book.settings["tasks"]:
+            return
+
+        def hit(at: datetime | None) -> str:
+            return next(
+                (("soon", "its_time")[i] for i, early in reversed([*enumerate(SOON)])
+                 if at and since < at - early <= now), "",
+            )  # fmt: skip
+
+        for task in [t for t in self.book.all_tasks() if not t["done"]]:
+            if key := hit(self.at(task)):
+                title = self.say(key, time=task["time"], text=task["text"])
+                actions = [{"action": TASK_DONE + task["id"], "title": self.say("did")}]
+                await self._push(
+                    title, self.say("soon_text"), f"postmate-{task['id']}", actions,
+                    self._phones_for(task), f"/{PANEL_URL}?task={task['id']}", "now",
+                )  # fmt: skip
+        for row in [r for r in self.book.stars if r["open"] and "T" in r["at"]]:
+            at = datetime.fromisoformat(row["at"]).replace(tzinfo=self.zone)
+            if key := hit(at):
+                line = self.say("give_line", what=self.what(row), who=self.name(row["who"]) or "?")
+                title = self.say(key, time=row["at"][11:], text=line)
+                actions = [{"action": SERVED + row["id"], "title": self.say("served")}]
+                await self._push(
+                    title, self.say("give", what=self.what(row)), f"postmate-{row['id']}", actions,
+                    self._giving(row), f"/{PANEL_URL}?points=", "now",
+                )  # fmt: skip
+
+    def _giving(self, row: Mapping[str, Any]) -> list[str]:
+        """Telefonerne hos dem, der skal give det købte."""
+        return self._own_phones(row["to"]) or self._grown_phones(row["who"])
+
+    def when(self, at: str) -> str:
+        """ "nu", "i dag kl. 17:30" eller "den 3/1" """
+        if at in ("", NOW):
+            return self.say("now").lower() if at else ""
+        day = self.day_name(at[:10])
+        return self.say("at_day", day=day, time=at[11:]) if at[11:] else day
 
     async def _pressed(self, event: Event) -> None:
         action = str(event.data.get("action") or "")

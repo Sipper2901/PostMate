@@ -7,6 +7,8 @@ import uuid
 from datetime import date
 from typing import Any
 
+NOW = "now"  # det skal gøres med det samme
+
 
 class BookError(ValueError):
     """Noget er ikke skrevet rigtigt. Teksten er en nøgle, skærmen oversætter."""
@@ -27,6 +29,26 @@ def day(value: Any) -> str | None:
         return date.fromisoformat(str(value)).isoformat()
     except ValueError as err:
         raise BookError("date") from err
+
+
+def clock(value: Any) -> str:
+    """Et klokkeslæt som "17:30", "now", når det haster, eller tomt."""
+    if value in (None, "", NOW):
+        return value or ""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?", str(value)):
+        raise BookError("time")
+    return str(value)[:5]
+
+
+def moment(value: Any) -> str:
+    """Hvornår noget skal ske: "now", en dag, "2027-01-02T17:30" eller tomt."""
+    when, _, at = str(value or "").partition("T")
+    if when in ("", NOW):
+        return when
+    at = clock(at)
+    if at == NOW:
+        raise BookError("time")
+    return f"{day(when)}T{at}" if at else day(when) or ""
 
 
 def whole(value: Any, low: int, top: int) -> int | None:
