@@ -91,6 +91,30 @@
     },
     "person": {
       "message": "The note is not for that person"
+    },
+    "stars": {
+      "message": "There aren't enough points"
+    },
+    "give": {
+      "message": "Choose someone who takes part and how much they get"
+    },
+    "self": {
+      "message": "You can't give yourself a bonus"
+    },
+    "adult": {
+      "message": "Only a grown-up can do that"
+    },
+    "number": {
+      "message": "The number isn't right"
+    },
+    "invalid": {
+      "message": "That can't be used"
+    },
+    "price": {
+      "message": "Enter the price in points"
+    },
+    "buyer": {
+      "message": "Choose someone who collects points"
     }
   },
   "services": {
@@ -185,12 +209,42 @@
         "high": {
           "name": "Important",
           "description": "Shown above others on the same day."
+        },
+        "points": {
+          "name": "Points",
+          "description": "What the task earns for the shop."
+        },
+        "xp": {
+          "name": "XP",
+          "description": "Counts towards levels and trophies."
         }
       }
     },
     "get_overview": {
       "name": "Get overview",
       "description": "Returns parcels, waste, events, notes and tasks. Codes are left out."
+    },
+    "give_points": {
+      "name": "Give points",
+      "description": "Gives a bonus without a task.",
+      "fields": {
+        "who": {
+          "name": "To",
+          "description": "The person who gets them. Choose someone who takes part."
+        },
+        "points": {
+          "name": "Points",
+          "description": "Can be spent in the shop."
+        },
+        "xp": {
+          "name": "XP",
+          "description": "Counts towards levels and trophies."
+        },
+        "text": {
+          "name": "Why",
+          "description": "E.g. You helped grandma."
+        }
+      }
     }
   },
   "selector": {

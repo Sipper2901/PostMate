@@ -6,8 +6,9 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 from test_integration import entry  # noqa: F401
 
-from custom_components.postmate.book import MAX_STARS, Book, BookError
+from custom_components.postmate.book import Book, BookError
 from custom_components.postmate.const import STAR_OK
+from custom_components.postmate.game import MAX_STARS
 
 TODAY = date(2026, 12, 28)
 KID, MUM = "person.ida", "person.mor"
@@ -167,7 +168,7 @@ async def test_stemmen(hass, entry) -> None:  # noqa: F811
     mate.book.save_task(raw, MUM, mate.today)
     assert await mate.spoken("tasks", {}) == "I dag: Tøm opvaskeren."
     assert "lavet" in await mate.spoken("done", {"task": "tøm opvaskeren"})
-    assert "2 stjerner" in await mate.spoken("stars", {"who": "Ida"})
+    assert "2 point og er på niveau 1" in await mate.spoken("stars", {"who": "Ida"})
     await mate.spoken("note", {"text": "husk mælk"})
     assert [n["text"] for n in mate.book.notes.values()] == ["Husk mælk"]
 

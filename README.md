@@ -12,6 +12,10 @@
 
 - 🗑️ **Stil ud i aften.** Dagen før tømning står det øverst, hvilke spande der skal ud. Tryk *Sat ud*, så ved alle i huset det.
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
+- 🏆 **Point og trofæer.** Giv en opgave point, så får den, der klarer den, både XP og point at bruge. XP giver nye niveauer og over 900 trofæer med hver sit billede.
+- 🛍️ **Butikken.** Brug pointene på noget rart: over 300 ting på 11 hylder, fx mad, fritid, ture, familie, børn, kærester og små fordele i spillet. Ret priserne, og tilføj jeres egne ting. Et køb skal bekræftes og kan fortrydes i to minutter.
+- ↩️ **Returfrist.** Skriv den sidste dag for at sende noget retur, så får du besked i tide.
+- 🎂 **Fødselsdage.** Få besked i god tid. MenuMate kan foreslå kage, og BarMate drinks.
 - 📦 **Pakker uden andre integrationer.** Skriv nummeret, så følger PostMate selv pakken hos PostNord, GLS, Danske Fragtmænd og Budbee.
 - ⏰ **Ingen pakker retur.** Få besked to dage før og på den sidste dag, en pakke kan hentes. Kender ingen fristen, kommer beskeden efter fem dage.
 - 📍 **Tæt på pakkeshoppen.** Vælg en zone, så får du besked om pakken, når du kommer forbi.
@@ -62,8 +66,12 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 🎉 **Gæster** og 🧳 **Vi rejser.** Ét tryk gør alle apps klar til gæsterne eller sætter hjemmet på pause, til I er hjemme igen.
 - 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
 - 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
+- 🔎 **Søg i det hele.** Skriv fx *boremaskine*, så leder den i alle dine Mate-apps på én gang.
+- 📅 **Ugens overblik.** Affald, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
+- ↩️ **Fortryd.** Når du sletter noget, er der en knap til at lægge det tilbage lige bagefter.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 - 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.
+- 🗓️ **Backup af sig selv.** Slå det til, så bliver der gemt en backup hver uge i mappen `mates_backup` ved siden af din opsætning, og de fire nyeste bliver gemt. Tryk *Prøv*, så ser du, om den kan bruges, uden at noget bliver ændret. Tag en kopi ned på din computer en gang imellem, for mappen ligger på den samme disk.
 
 Går noget galt i længere tid, fx fordi en valgt telefon ikke findes mere, eller tømmedagene ikke kan hentes, står det under **Indstillinger → Reparationer** i Home Assistant. Det forsvinder af sig selv, når det er i orden igen.
 
