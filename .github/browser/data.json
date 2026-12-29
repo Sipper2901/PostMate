@@ -38,5 +38,17 @@
         }
       }
     }
-  ]
+  ],
+  "after": {
+    "send": [
+      {
+        "type": "postmate/do",
+        "action": "note",
+        "data": {
+          "text": "Genstartet"
+        }
+      }
+    ],
+    "see": "Genstartet"
+  }
 }
