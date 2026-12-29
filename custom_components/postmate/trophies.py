@@ -258,7 +258,8 @@ MORE: dict[str, tuple[str, str, str, list[int]]] = {
 CHORES = [
     ("dishes", "Opvaske", "Dish", "opvask", "the dishes", "🍽️ 🥄 🧽", r"opvask|\bdish"),
     ("laundry", "Vasketøjs", "Laundry", "vasketøj", "laundry", "🧺 👕 🧦",
-     r"vasketøj|tøjvask|vaske? tøj|tørretumbler|læg(ge)? tøj|\bstryg|\blaundry|\biron"),
+     r"vasketøj|tøjvask|vaske? tøj|\bvaskemaskine|tørretumbler|læg(ge)? tøj|\bstryg|\blaundry|\biron"
+     r"|\bwashing machine|\bdryer"),
     ("vacuum", "Støvsuger", "Vacuum", "støvsugning", "vacuuming", "🌀 🧹 🛞",
      r"støvsug|\bvacuum|\bhoover"),
     ("floors", "Gulv", "Floor", "gulve", "floors", "🪣 🧼 🦶", r"\bgulv|\bfeje?\b|\bfloor|\bmop|\bsweep"),

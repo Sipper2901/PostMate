@@ -77,8 +77,7 @@ def test_backup() -> None:
     book.move_task(gone, "done", "", TODAY)
     back = Book.restore(book.dump(), date(2027, 1, 5))
     assert back.tasks[gone] == book.tasks[gone]
-    last = {"day": "2026-12-28", "by": ANNA}
-    assert back.tasks[key] == {**book.tasks[key], "last": last}
+    assert back.tasks[key] == book.tasks[key]
     other = Book()
     other.add_missing(back)
     assert set(other.tasks) == {key, gone}

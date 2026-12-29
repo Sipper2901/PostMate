@@ -11,11 +11,13 @@ from typing import Any
 
 from .fields import BookError, new_id
 from .fields import day as _day
+from .fields import own_points as _own
 from .fields import people as _people
 from .fields import person as _who
 from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
+from .machines import MAX_MACHINES, Machines
 from .sources import STATUSES
 from .waste import TOWNS
 
@@ -43,6 +45,9 @@ SETTINGS: dict[str, Any] = {
     # Dem, der samler XP og point, og hvem af dem der er børn. Hvad et point er værd i penge, om en
     # voksen siger ja til børnenes opgaver, og hvad en ny opgave giver, når ingen skriver andet
     "players": [], "kids": [], "star_value": 0.0, "star_check": False,
+    # Den, der lavede opgaven, skal sige ja, når en anden har klaret den: "photo" (med et billede),
+    # "yes" (uden) eller "" (nej)
+    "owner_check": "photo",
     "std_points": 10, "std_xp": 10,
     "goal_xp": 0, "goal_text": "",  # ugens fælles mål, og hvad I får for det
     "returns": True,  # husk fristen for at sende noget retur
@@ -100,7 +105,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game):
+class Book(Game, Machines):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -115,6 +120,7 @@ class Book(Game):
         for task in self.tasks.values():
             task.setdefault("stars", 0)
             task.setdefault("xp", 10)
+            task.setdefault("own", {})  # {person: point}, når de ikke får det samme
         # Leverede pakker, der kan sendes retur: {id: {name, shop, day, last}}
         self.returns: dict[str, dict[str, Any]] = data.get("returns") or {}
         self.birthdays: dict[str, dict[str, Any]] = data.get("birthdays") or {}  # {name, day, year}
@@ -133,6 +139,7 @@ class Book(Game):
             # opgaver giver ikke noget af sig selv her
             self.settings.update(players=list(chosen["kids"]), std_points=0)
         self.open_game(data)
+        self.open_machines(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -147,6 +154,7 @@ class Book(Game):
             "returns": self.returns,
             "birthdays": self.birthdays,
             **self.dump_game(),
+            "machines": self.machines,
             "away": self.away,
             "settings": self.settings,
         }
@@ -381,9 +389,11 @@ class Book(Game):
             was = old.get(name, self.settings[std])
             now = _whole(raw.get(name), 0, top)
             fields[name] = was if now is None else now
+        fields["own"] = _own(raw["own"]) if "own" in raw else old.get("own", {})
         if by in self.settings["kids"]:  # et barn bestemmer ikke selv lønnen
             fields["stars"] = old.get("stars", 0)
             fields["xp"] = old.get("xp", self.settings["std_xp"])
+            fields["own"] = old.get("own", {})
         if key:
             old.update(fields, text=texts[0])
             return [key]
@@ -397,7 +407,7 @@ class Book(Game):
         return keys
 
     def move_task(
-        self, key: Any, status: Any, by: str, today: date, hour: int | None = None
+        self, key: Any, status: Any, by: str, today: date, hour: int | None = None, photo: str = ""
     ) -> bool:
         """Sæt i gang, lavet eller åben igen. En, der gentages, venter på næste gang."""
         task = self.task(key)
@@ -410,7 +420,7 @@ class Book(Game):
             self._regret(key)
         if status == "done":
             turn = task["who"][:1] if task["turn"] else task["who"]
-            star = self.award(key, task, by, turn, today, hour)
+            star = self.award(key, task, by, turn, today, hour, photo)
             task["last"] = {"day": now, "by": _who(by)}
             if star:
                 task["last"]["star"] = star
@@ -434,6 +444,27 @@ class Book(Game):
             raise BookError("gone")
         self._regret(key)
         task.update(day=last["before"], who=last["who"], last=None, status="open", done=None)
+
+    def approve(self, key: Any, ok: bool, by: str) -> str:
+        """Et nej åbner opgaven igen, så den kan blive lavet rigtigt."""
+        row = self.pending(key)
+        who = super().approve(key, ok, by)
+        task = self.tasks.get(row["task"])
+        if ok or task is None or (task["last"] or {}).get("star") != key:
+            return who
+        if task["last"].get("before"):
+            self.undo_task(row["task"])
+        elif task["done"]:
+            task.update(status="open", done=None, last=None)
+        return who
+
+    def show(self, key: Any, photo: str, by: str) -> dict[str, Any]:
+        """Billedet kom først bagefter."""
+        row = self.pending(key)
+        if by != row["who"] and by in self.settings["kids"]:
+            raise BookError("adult")
+        row["photo"] = photo
+        return row
 
     def take_task(self, key: Any, who: Any) -> None:
         self.task(key)["who"] = _people(who)
@@ -556,6 +587,8 @@ class Book(Game):
         last = raw.get("last") and {"day": _day(raw["last"]["day"]), "by": _who(raw["last"]["by"])}
         if last and ROW_ID.match(str(raw["last"].get("star"))):
             last["star"] = raw["last"]["star"]
+        if last and (before := _day(raw["last"].get("before"))):  # så den stadig kan tages tilbage
+            last.update(before=before, who=_people(raw["last"].get("who") or []))
         start = _day(raw.get("start")) if task["every"] else None
         task.update(status=status, done=done, words=words, made=made, last=last or None)
         return {**task, "start": start or task["day"]}
@@ -627,6 +660,10 @@ class Book(Game):
                      "voice", "star_check", "returns"):  # fmt: skip
             if name in raw:
                 new[name] = bool(raw[name])
+        if "owner_check" in raw:
+            if raw["owner_check"] not in ("photo", "yes", ""):
+                raise BookError("invalid")
+            new["owner_check"] = raw["owner_check"]
         if "kids" in raw:
             new["kids"] = _people(raw["kids"] or [])
         if "players" in raw:
@@ -687,6 +724,7 @@ class Book(Game):
                     raise BookError("backup")
                 book.birthdays[key] = book.birthdays.pop(book.save_birthday(row))
             book.restore_game(raw)
+            book.restore_machines(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -707,7 +745,11 @@ class Book(Game):
         # To konti kan ikke lægges sammen uden at tælle noget to gange
         if not self.stars and not self.tally:
             self.stars, self.tally = deepcopy(other.stars), deepcopy(other.tally)
-            self.won = deepcopy(other.won)
+            self.won, self.pots = deepcopy(other.won), deepcopy(other.pots)
+        self.add_goods(other)
         self.returns = {**other.returns, **self.returns}
         self.birthdays = {**other.birthdays, **self.birthdays}
+        machines = {**other.machines, **self.machines}
+        mine = sorted(machines, key=lambda k: k not in self.machines)[:MAX_MACHINES]
+        self.machines = {k: machines[k] for k in mine}
         self.parcels, self.notes, self.tasks = parcels, notes, tasks

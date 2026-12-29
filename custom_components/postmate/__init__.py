@@ -51,6 +51,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for command in (ws_subscribe, ws_do):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(BackupView())
+    hass.http.register_view(PhotosView())
+    hass.http.register_view(PhotoView())
     _register_services(hass)
     return True
 
@@ -152,7 +154,7 @@ async def _task(mate: PostMate, data: dict[str, Any]) -> Any:
 
 
 async def _move_task(mate: PostMate, data: dict[str, Any]) -> None:
-    await mate.move_task(data["id"], data["status"], data["by"])
+    await mate.move_task(data["id"], data["status"], data["by"], data.get("photo"))
 
 
 async def _undo_task(mate: PostMate, data: dict[str, Any]) -> None:
@@ -179,6 +181,25 @@ async def _star(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.approve(data["id"], bool(data["ok"]), data["by"])
 
 
+async def _photo(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.show(data["id"], data["photo"], data["by"])
+
+
+async def _machines(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"found": mate.find_machines()}
+
+
+async def _machine(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_machine(data["machine"], data["by"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_machine(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_machine(data["id"], data["by"])
+    await mate.changed()
+
+
 async def _pay(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.pay(data["who"], data["stars"], data.get("text"), data["by"], mate.today)
     await mate.changed()
@@ -197,9 +218,46 @@ async def _serve(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _item(mate: PostMate, data: dict[str, Any]) -> Any:
-    key = mate.book.save_item(data["item"], data["by"])
+    return {"id": await mate.save_item(data["item"], data["by"])}
+
+
+async def _pot(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_pot(data["pot"], data["by"], mate.today)
     await mate.changed()
     return {"id": key}
+
+
+async def _put(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"full": await mate.put(data["id"], data["who"], data["points"], data["by"])}
+
+
+async def _remove_pot(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_pot(data["id"], data["by"], mate.today)
+    await mate.changed()
+
+
+async def _wish(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.wish(data["wish"], data["by"])
+
+
+async def _remove_wish(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_wish(data["id"], data["by"])
+    await mate.changed()
+
+
+async def _pack(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_pack(data["pack"], data["by"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _use_pack(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"ids": await mate.use_pack(data["id"], data, data["by"])}
+
+
+async def _remove_pack(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_pack(data["id"], data["by"])
+    await mate.changed()
 
 
 async def _remove_item(mate: PostMate, data: dict[str, Any]) -> None:
@@ -289,7 +347,8 @@ async def _test(mate: PostMate, data: dict[str, Any]) -> Any:
 
 
 # Det, der flytter point, kan kun fortrydes kort, og kun hvis alt kan lægges tilbage
-REGRET, MINUTES = {"move_task", "star", "pay", "give", "buy", "serve"}, 2
+REGRET = {"move_task", "star", "pay", "give", "buy", "serve", "put", "remove_pot"}
+MINUTES = 2
 ACTIONS: dict[str, Action] = {
     "parcel": _parcel,
     "got_parcel": _got_parcel,
@@ -305,12 +364,24 @@ ACTIONS: dict[str, Action] = {
     "task_word": _task_word,
     "remove_task": _remove_task,
     "star": _star,
+    "photo": _photo,
+    "machines": _machines,
+    "machine": _machine,
+    "remove_machine": _remove_machine,
     "pay": _pay,
     "give": _give,
     "buy": _buy,
     "serve": _serve,
     "item": _item,
     "remove_item": _remove_item,
+    "pot": _pot,
+    "put": _put,
+    "remove_pot": _remove_pot,
+    "wish": _wish,
+    "remove_wish": _remove_wish,
+    "pack": _pack,
+    "use_pack": _use_pack,
+    "remove_pack": _remove_pack,
     "trophies": _trophies,
     "keep": _keep,
     "move_return": _move_return,
@@ -427,6 +498,58 @@ class BackupView(HomeAssistantView):
                 "notes": len(book.notes),
                 "tasks": len(book.tasks),
             }
+        )
+
+
+# ---- billeder af det, der er lavet ----
+
+MAX_PHOTO = 5 * 1024 * 1024
+
+
+class PhotosView(HomeAssistantView):
+    """Tag imod et billede. Skærmen gør det altid til en jpeg, så andet bliver ikke gemt."""
+
+    url = "/api/postmate/photo"
+    name = "api:postmate:photos"
+
+    async def post(self, request: web.Request) -> web.Response:
+        if (mate := _mate(request.app[KEY_HASS])) is None:
+            return self.json_message("not_loaded", 404)
+        raw = bytearray()
+        async for chunk in request.content.iter_chunked(65536):
+            raw += chunk
+            if len(raw) > MAX_PHOTO:
+                return self.json_message("photo", 413)
+        if not raw.startswith(b"\xff\xd8\xff"):
+            return self.json_message("photo", 415)
+        try:
+            return self.json({"id": await mate.save_photo(bytes(raw))})
+        except BookError as err:
+            return self.json_message(str(err), 400)
+        except OSError:
+            return self.json_message("failed", 500)
+
+
+class PhotoView(HomeAssistantView):
+    """Vis et billede, mens det venter på et ja."""
+
+    url = "/api/postmate/photo/{photo}"
+    name = "api:postmate:photo"
+
+    async def get(self, request: web.Request, photo: str) -> web.StreamResponse:
+        mate = _mate(request.app[KEY_HASS])
+        if mate is None or not any(photo and r["photo"] == photo for r in mate.book.stars):
+            return self.json_message("gone", 404)
+        path = mate.folder / photo
+        if not await mate.hass.async_add_executor_job(path.is_file):
+            return self.json_message("gone", 404)
+        return web.FileResponse(
+            path,
+            headers={
+                "Content-Type": "image/jpeg",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, max-age=3600",
+            },
         )
 
 

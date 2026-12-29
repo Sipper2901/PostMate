@@ -24,7 +24,7 @@ WARES = sum(len(rows) for rows in GOODS.values()) + len(POWERS)
 def home(**more) -> Book:
     book = Book()
     book.stock(0)
-    book.set_settings({"players": [ANNA, BO], "kids": [KID], **more})
+    book.set_settings({"players": [ANNA, BO], "kids": [KID], "owner_check": "", **more})
     return book
 
 
@@ -251,10 +251,15 @@ def test_backup_af_det_hele() -> None:
     book.check_won(KID, TODAY)
     book.buy(next(iter(book.shop)), KID, KID, TODAY)
     book.goal(TODAY)
+    book.give(KID, 60, 0, "", ANNA, TODAY)
+    for name, price in (("Tivoli", 500), ("Is", 20)):
+        book.put(book.save_pot({"name": name, "price": price}, ANNA, TODAY), KID, 20, KID, TODAY)
+    book.wish({"name": "Slime"}, KID, TODAY)
     book.save_birthday({"name": "Mormor", "day": "1950-02-03"})
     book.can_return({"id": "A", "name": "Sko", "from": "Zalando"}, TODAY)
     again = Book.restore(book.dump(), TODAY)
-    for name in ("stars", "shop", "won", "tally", "boost", "goal_met", "birthdays", "returns"):
+    for name in ("stars", "shop", "won", "tally", "boost", "goal_met", "birthdays", "returns",
+                 "pots", "wishes", "packs"):  # fmt: skip
         assert getattr(again, name) == getattr(book, name), name
     other = Book()
     other.add_missing(book)
@@ -263,6 +268,11 @@ def test_backup_af_det_hele() -> None:
         {"tally": {"x": {}}},
         {"shop": {"kort": {"name": "x", "price": 1}}},
         {"won": [1]},
+        {"pots": {"a" * 12: {"name": "x", "icon": "", "price": 5, "paid": {ANNA: 6}, "day": None}}},
+        {"pots": {"a" * 12: {"name": "x", "icon": "", "price": 5, "paid": {ANNA: 5}, "day": None}}},
+        {"pots": {"kort": {"name": "x", "icon": "", "price": 5, "paid": {}, "day": None}}},
+        {"wishes": {"a" * 12: {"name": "x"}}},
+        {"packs": {"a" * 12: {"name": "x", "rows": []}}},
     ):
         with pytest.raises(BookError, match="backup"):
             Book.restore({**book.dump(), **broken}, TODAY)
@@ -304,7 +314,7 @@ async def press(hass, action) -> None:
 
 async def test_beskeder_og_skaerm(hass, entry, phones, hass_ws_client) -> None:  # noqa: F811
     mate, ws = entry.runtime_data, await hass_ws_client(hass)
-    mate.book.set_settings({"players": [ANNA, BO]})
+    mate.book.set_settings({"players": [ANNA, BO], "owner_check": ""})
     levels = async_capture_events(hass, "postmate_level")
     sold = async_capture_events(hass, "postmate_bought")
     task = {"text": "Vask bilen", "who": [BO], "stars": 90, "xp": 60}
@@ -419,21 +429,40 @@ async def test_et_barn_kan_ikke_fortryde_for_laenge(hass, entry) -> None:  # noq
 
 @pytest.mark.parametrize("seed", range(3))
 async def test_regnskabet_passer_altid(seed) -> None:
-    """Tusind tilfældige opgaver, køb, bonusser og fortrydelser. Der må aldrig mangle et point."""
+    """Mange tilfældige opgaver, køb, bonusser og fortrydelser. Der må aldrig mangle et point."""
     luck, today = random.Random(seed), TODAY
-    book = home(star_check=seed % 2 == 0, std_points=30, std_xp=20)
+    book = home(
+        star_check=seed % 2 == 0, owner_check=("", "yes", "photo")[seed], std_points=30, std_xp=20
+    )
     everyone = [ANNA, BO, KID]
     book.set_settings({"players": everyone})
-    names = ("tasks", "shop", "stars", "tally", "won")
+    names = ("tasks", "shop", "stars", "tally", "won", "pots")
     regrets, keys, bought = Undo(lambda: book, names), [], 0
+    filled = 0
 
     def one() -> None:
-        nonlocal bought
+        nonlocal bought, filled
         who, by = luck.choice(everyone), luck.choice((ANNA, BO))
         key = luck.choice(keys) if keys else ""
         rows = [r["id"] for r in book.stars]
         match luck.choice(
-            ("new", "done", "done", "open", "buy", "buy", "serve", "yes", "give", "pay")
+            (
+                "new",
+                "done",
+                "done",
+                "open",
+                "buy",
+                "buy",
+                "serve",
+                "yes",
+                "give",
+                "pay",
+                "pot",
+                "put",
+                "put",
+                "put",
+                "gone",
+            )  # fmt: skip
         ):
             case "new":
                 every = luck.choice(("", "", "day"))
@@ -464,6 +493,14 @@ async def test_regnskabet_passer_altid(seed) -> None:
                 )
             case "give":
                 book.give(who, luck.randint(0, 200), luck.randint(0, 50), "", by, today)
+            case "pot":
+                book.save_pot({"name": "Tivoli", "price": luck.randint(20, 400)}, by, today)
+            case "put":
+                pot = luck.choice(list(book.pots) or [""])
+                if book.put(pot, who, luck.randint(1, 90), by, today):
+                    filled += 1
+            case "gone":
+                book.remove_pot(luck.choice(list(book.pots) or [""]), by, today)
             case "pay":
                 book.pay(who, luck.randint(1, 60), "", by, today)
 
@@ -472,7 +509,7 @@ async def test_regnskabet_passer_altid(seed) -> None:
         for person in everyone:
             book.check_won(person, today)
 
-    for turn in range(1000):
+    for turn in range(1800):
         if turn % 25 == 24:
             today += timedelta(days=luck.choice((1, 1, 2)))
         before = deepcopy([getattr(book, n) for n in names])
@@ -489,6 +526,12 @@ async def test_regnskabet_passer_altid(seed) -> None:
             tally = book.tally.get(person) or {"earned": 0, "spent": 0, "xp": 0, "bought": 0}
             assert book.balance(person) == tally["earned"] - tally["spent"]
             assert tally["xp"] >= 0 and tally["bought"] >= 0
-    assert bought > 50 and len(book.stars) > 100
+        if turn % 20 == 0:  # og en backup kan altid læses igen
+            again = Book.restore(book.dump(), today)
+            assert again.stars == book.stars and again.tasks == book.tasks
+        for pot in book.pots.values():
+            saved = sum(pot["paid"].values())
+            assert saved <= pot["price"] and (saved == pot["price"]) == bool(pot["day"])
+    assert bought > 50 and filled > 5 and len(book.stars) > 100
     again = Book(deepcopy(book.dump()))
     assert [again.balance(p) for p in everyone] == [book.balance(p) for p in everyone]

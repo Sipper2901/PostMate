@@ -2,15 +2,94 @@
 
 from __future__ import annotations
 
+import base64
 import os
 from typing import Any
 
+import __main__ as main
+
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
+async def sign_in(house: Any, name: str) -> tuple[Any, str]:
+    """En mere i huset med sit eget login. Svarer med forbindelsen og personen."""
+    user = (await house.ask({"type": "config/auth/create", "name": name,
+                             "group_ids": ["system-users"]}))["user"]["id"]  # fmt: skip
+    login = {"username": name.lower(), "password": "test1234"}
+    await house.ask({"type": "config/auth_provider/homeassistant/create", "user_id": user, **login})
+    row = {"type": "person/create", "name": name, "user_id": user, "device_trackers": []}
+    person = await house.ask(row)
+    new, client = main.House(house.session), {"client_id": main.BASE + "/"}
+    flow = {**client, "handler": ["homeassistant", None], "redirect_uri": main.BASE + "/"}
+    step = await new.post("/auth/login_flow", json=flow)
+    done = await new.post(f"/auth/login_flow/{step['flow_id']}", json={**client, **login})
+    form = {**client, "grant_type": "authorization_code", "code": done["result"]}
+    new.token = (await new.post("/auth/token", data=form))["access_token"]
+    new.head = {"Authorization": f"Bearer {new.token}"}
+    await new.connect()
+    return new, f"person.{person['id']}"
+
+
+async def together(page: Any, house: Any, base: str, me: str, shot: Any) -> None:
+    """Bo klarer en opgave fra mig, sender et billede og får først pointene, når jeg siger ja."""
+
+    async def do(who: Any, action: str, **data: Any) -> Any:
+        return await who.ask({"type": "postmate/do", "action": action, "data": data})
+
+    (bo, person), bad = await sign_in(house, "Bo"), []
+    await do(house, "settings", settings={"players": [me, person]})
+    task = {"text": "Slå græsset", "who": [person], "stars": 5, "own": {person: 20}}
+    await do(house, "task", task=task)
+    his = await main.new_page(page.context.browser, bo, 390, "Bos telefon", bad, [])
+    await his.goto(f"{base}/postmate?tasks", timeout=90000)
+    row = his.locator(".task", has_text="Slå græsset").first
+    await row.get_by_text("⭐ 20").wait_for(timeout=60000)
+    await row.locator("[data-act=task-done]").click()
+    files = his.locator("dialog[open] input[type=file]")
+    await files.first.set_input_files({"name": "x.jpg", "mimeType": "image/jpeg", "buffer": b"no"})
+    await his.get_by_text("Billedet kan ikke bruges").wait_for()
+    await files.first.set_input_files({"name": "x.png", "mimeType": "image/png", "buffer": PIXEL})
+    await his.locator("[data-act=send-photo]").click()
+    await his.locator("dialog[open]").wait_for(state="hidden")
+    await his.get_by_text("venter på et ja fra").first.wait_for()
+    await shot("venter", his)
+
+    await page.goto(f"{base}/postmate?points", timeout=90000)
+    await page.locator("[data-act=proof]").first.click(timeout=60000)
+    await page.locator("dialog[open] img.proof").wait_for()
+    assert await page.locator("dialog[open] img.proof").evaluate("(x) => x.naturalWidth") == 1
+    await shot("godkend")
+    await page.locator("dialog[open] [data-act=star][data-ok]").click()
+    await his.goto(f"{base}/postmate?points", timeout=90000)
+    await his.locator(".player", has_text="Bo").get_by_text("⭐ 20").wait_for(timeout=60000)
+    assert not bad, bad
+
+    # Opvaskemaskinen er færdig, og opgaven kommer af sig selv
+    async def machine(state: str) -> None:
+        words = {"friendly_name": "Opvaskemaskine", "options": ["run", "finished"]}
+        await house.post("/api/states/sensor.opvask", json={"state": state, "attributes": words})
+
+    await machine("run")
+    await page.goto(f"{base}/postmate?tasks", timeout=90000)
+    await page.locator("[data-act=machines]").click(timeout=60000)
+    await page.locator("dialog[open] [data-act=machine]").click()
+    await shot("maskine")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("dialog[open]", has_text="næste gang").wait_for()
+    await shot("maskiner")
+    await page.locator("dialog[open] .x").click()
+    await machine("finished")
+    await page.locator(".task", has_text="Tøm opvaskemaskinen").first.wait_for()
+    await his.context.close()
+
 
 async def run(page: Any, house: Any, base: str) -> None:
-    async def shot(name: str) -> None:
+    async def shot(name: str, where: Any = page) -> None:
         if folder := os.environ.get("SHOTS"):
-            await page.wait_for_timeout(400)
-            await page.screenshot(path=f"{folder}/{name}.png")
+            await where.wait_for_timeout(400)
+            await where.screenshot(path=f"{folder}/{name}.png")
 
     async def do(action: str, **data: Any) -> Any:
         return await house.ask({"type": "postmate/do", "action": action, "data": data})
@@ -44,6 +123,41 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("dialog[open] button.go").click()
     await page.locator(".good", has_text="33").first.wait_for()
 
+    # Fælles opsparing
+    await page.locator("[data-act=pot]").first.click()
+    await page.locator("dialog[open] [name=name]").fill("En tur i Tivoli")
+    await page.locator("dialog[open] [data-icon='🎡']").click()
+    await page.locator("dialog[open] [name=price]").fill("40")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("[data-act=put]").click()
+    await page.locator("dialog[open] [name=points]").fill("15")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator(".pot", has_text="15 af 40").wait_for()
+    # Et ønske, der får en pris og kommer i butikken
+    await page.locator("[data-act=wish]").last.click()
+    await page.locator("dialog[open] [name=name]").fill("Slim")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("[data-act=wish-yes]").wait_for()
+    await shot("opsparing")
+    await page.locator("[data-act=wish-yes]").click()
+    await page.locator("dialog[open] [name=price]").fill("37")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("[data-act=wish-yes]").wait_for(state="hidden")
+    # Opgavepakker
+    await page.locator("[data-act=view][data-id='1']").click()
+    await page.locator("[data-act=packs]").click()
+    await shot("pakker")
+    await page.locator("dialog[open] [data-act=pack]").first.click()
+    await page.locator("dialog[open] [data-act=pack-row]").click()
+    await page.locator("dialog[open] [name=text]").last.fill("Puds vinduer")
+    await shot("pakke")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("dialog[open]", has_text="Puds vinduer").wait_for()
+    await page.locator("[data-act=use-pack]").first.click()
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("#main", has_text="Puds vinduer").wait_for()
+    await page.locator("[data-act=view][data-id=points]").click()
+
     await page.locator(".player").first.click()
     await page.locator(".cup.won").first.wait_for()
     await shot("person")
@@ -63,3 +177,5 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("[data-act=settings]").first.click()
     await page.locator("[data-play]").first.scroll_into_view_if_needed()
     await shot("opsaetning")
+    await page.locator("dialog[open] .x").first.click()
+    await together(page, house, base, me, shot)
