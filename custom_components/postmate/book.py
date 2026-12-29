@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 import re
-import uuid
 from calendar import monthrange
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
+from .fields import BookError, new_id
+from .fields import day as _day
+from .fields import people as _people
+from .fields import person as _who
+from .fields import text as _text
+from .fields import whole as _whole
+from .game import MAX_POINTS, MAX_XP, Game
 from .sources import STATUSES
 from .waste import TOWNS
 
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
 MAX_TASKS, MAX_WORDS = 300, 50
-MAX_STARS = 400  # linjer på stjernekontoen. De ældste bliver lagt sammen, så intet går tabt
+MAX_BIRTHDAYS, MAX_RETURNS = 100, 100
+RETURN_DAYS = 14  # fortrydelsesretten, når noget er købt på nettet
 LYING = 5  # dage i pakkeshoppen, før vi siger til, når ingen kender den sidste dag
 PAPERS = ("yellow", "pink", "blue", "green", "orange", "white")
 TASK = ("open", "doing", "done")
@@ -33,44 +40,15 @@ SETTINGS: dict[str, Any] = {
     # MenuMates aftensmad og hvem der laver den. dinner_own: kun den må skifte retten
     "dinner": False, "dinner_own": False,
     "voice": True, "shops": [],  # zoner med ens pakkeshop
-    # Børn, der får stjerner for opgaver, hvad en stjerne er værd, og om en voksen siger ja først
-    "kids": [], "star_value": 0.0, "star_check": False,
+    # Dem, der samler XP og point, og hvem af dem der er børn. Hvad et point er værd i penge, om en
+    # voksen siger ja til børnenes opgaver, og hvad en ny opgave giver, når ingen skriver andet
+    "players": [], "kids": [], "star_value": 0.0, "star_check": False,
+    "std_points": 10, "std_xp": 10,
+    "goal_xp": 0, "goal_text": "",  # ugens fælles mål, og hvad I får for det
+    "returns": True,  # husk fristen for at sende noget retur
+    "birthday_days": 14,  # så længe før en fødselsdag kommer der besked
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
-
-
-class BookError(ValueError):
-    """Noget er ikke skrevet rigtigt. Teksten er en nøgle, skærmen oversætter."""
-
-
-def _text(value: Any, size: int = 80) -> str:
-    return " ".join(str(value or "").split())[:size]
-
-
-def _day(value: Any) -> str | None:
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(str(value)).isoformat()
-    except ValueError as err:
-        raise BookError("date") from err
-
-
-def _whole(value: Any, low: int, top: int) -> int | None:
-    if value in (None, ""):
-        return None
-    try:
-        number = int(value)
-    except (OverflowError, TypeError, ValueError) as err:
-        raise BookError("number") from err
-    if not low <= number <= top:
-        raise BookError("number")
-    return number
-
-
-def _who(value: Any) -> str:
-    who = str(value or "")
-    return who if re.fullmatch(r"person\.[a-z0-9_]{1,200}", who) else ""
 
 
 def barcode(number: Any) -> str:
@@ -100,11 +78,6 @@ def _plan(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {"name": name, "start": start, "weeks": weeks}
 
 
-def _people(value: Any) -> list[str]:
-    rows = value if isinstance(value, list) else [value]
-    return list(dict.fromkeys(who for x in rows[:20] if (who := _who(x))))
-
-
 def _after(start: date, every: str, last: date) -> date:
     """Den første dag i rækken fra start, der ligger efter last."""
     if step := EVERY[every]:
@@ -119,11 +92,15 @@ def _after(start: date, every: str, last: date) -> date:
         months += 1
 
 
-def new_id() -> str:
-    return uuid.uuid4().hex[:12]
+def _birthday(born: date, year: int) -> date:
+    """Er man født den 29. februar, er det den 28. i de andre år."""
+    try:
+        return born.replace(year=year)
+    except ValueError:
+        return date(year, 2, 28)
 
 
-class Book:
+class Book(Game):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -137,8 +114,10 @@ class Book:
             note.setdefault("replies", {})
         for task in self.tasks.values():
             task.setdefault("stars", 0)
-        # Stjernekontoen: {id, who, stars, text, day, task, wait}. En udbetaling er minus
-        self.stars: list[dict[str, Any]] = data.get("stars") or []
+            task.setdefault("xp", 10)
+        # Leverede pakker, der kan sendes retur: {id: {name, shop, day, last}}
+        self.returns: dict[str, dict[str, Any]] = data.get("returns") or {}
+        self.birthdays: dict[str, dict[str, Any]] = data.get("birthdays") or {}  # {name, day, year}
         self.away: dict[str, Any] | None = data.get("away")  # vi er på rejse: {"back": dag}
         self.out: list[str] = data.get("out") or []  # tømmedage, hvor spandene er stillet ud
         # Den seneste tilstand, vi har sagt til om: {stregkode: {status, day}}
@@ -147,7 +126,13 @@ class Book:
         self.placed: dict[str, str] = data.get("placed") or {}
         self.bins: dict[str, Any] = data.get("bins") or {}  # tømmedage hentet hos kommunen
         self.mails: dict[str, str] = data.get("mails") or {}  # den sidst læste mail pr. konto
-        self.settings: dict[str, Any] = {**SETTINGS, **(data.get("settings") or {})}
+        chosen = data.get("settings") or {}
+        self.settings: dict[str, Any] = {**deepcopy(SETTINGS), **chosen}
+        if chosen.get("kids") and "players" not in chosen:
+            # Fra dengang, kun børn samlede stjerner. En stjerne kan være penge værd, så nye
+            # opgaver giver ikke noget af sig selv her
+            self.settings.update(players=list(chosen["kids"]), std_points=0)
+        self.open_game(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -159,7 +144,9 @@ class Book:
             "placed": self.placed,
             "bins": self.bins,
             "mails": self.mails,
-            "stars": self.stars,
+            "returns": self.returns,
+            "birthdays": self.birthdays,
+            **self.dump_game(),
             "away": self.away,
             "settings": self.settings,
         }
@@ -389,10 +376,14 @@ class Book:
             "every": every,
             "turn": bool(raw.get("turn")) and bool(every),
             "high": bool(raw.get("high")),
-            "stars": _whole(raw.get("stars", old.get("stars")), 0, 10) or 0,
         }
+        for name, std, top in (("stars", "std_points", MAX_POINTS), ("xp", "std_xp", MAX_XP)):
+            was = old.get(name, self.settings[std])
+            now = _whole(raw.get(name), 0, top)
+            fields[name] = was if now is None else now
         if by in self.settings["kids"]:  # et barn bestemmer ikke selv lønnen
             fields["stars"] = old.get("stars", 0)
+            fields["xp"] = old.get("xp", self.settings["std_xp"])
         if key:
             old.update(fields, text=texts[0])
             return [key]
@@ -405,7 +396,9 @@ class Book:
             }  # fmt: skip
         return keys
 
-    def move_task(self, key: Any, status: Any, by: str, today: date) -> bool:
+    def move_task(
+        self, key: Any, status: Any, by: str, today: date, hour: int | None = None
+    ) -> bool:
         """Sæt i gang, lavet eller åben igen. En, der gentages, venter på næste gang."""
         task = self.task(key)
         if status not in TASK:
@@ -416,7 +409,8 @@ class Book:
         if status != "done" and task["status"] == "done":
             self._regret(key)
         if status == "done":
-            star = self._award(key, by, task["who"][:1] if task["turn"] else task["who"], today)
+            turn = task["who"][:1] if task["turn"] else task["who"]
+            star = self.award(key, task, by, turn, today, hour)
             task["last"] = {"day": now, "by": _who(by)}
             if star:
                 task["last"]["star"] = star
@@ -463,72 +457,73 @@ class Book:
         done = sorted((t for t in rows if t["done"]), key=lambda t: t["done"], reverse=True)
         return [t for t in rows if not t["done"]] + done
 
-    # --- stjerner --------------------------------------------------------------------------
-
-    def _award(self, key: str, by: str, turn: list[str], today: date) -> str:
-        """Stjernerne går til barnet, der gjorde det, eller til det, der havde opgaven.
-        Svarer med linjens id."""
-        task, kids = self.tasks[key], self.settings["kids"]
-        who = next((w for w in [_who(by), *turn] if w in kids), "")
-        if not task["stars"] or not who:
-            return ""
-        star = new_id()
-        self.stars.append(
-            {
-                "id": star, "who": who, "stars": task["stars"], "text": task["text"],
-                "day": today.isoformat(), "task": key, "wait": self.settings["star_check"],
-            }
-        )  # fmt: skip
-        if len(self.stars) > MAX_STARS:
-            self._fold()
-        return star
-
-    def _fold(self) -> None:
-        """Læg de ældste linjer sammen til én for hvert barn."""
-        old, new = self.stars[: MAX_STARS // 2], self.stars[MAX_STARS // 2 :]
-        sums: dict[str, int] = {}
-        for row in old:
-            if not row["wait"]:
-                sums[row["who"]] = sums.get(row["who"], 0) + row["stars"]
-        first = {"text": "", "day": old[-1]["day"], "task": "", "wait": False}
-        folded = [{"id": new_id(), "who": w, "stars": n, **first} for w, n in sums.items()]
-        self.stars = [*folded, *(r for r in old if r["wait"]), *new]
-
     def _regret(self, key: str) -> None:
-        """Opgaven var alligevel ikke lavet, så de stjerner, den gav sidst, går tilbage."""
-        star = (self.tasks[key]["last"] or {}).get("star")
-        self.stars = [r for r in self.stars if not star or r["id"] != star]
+        self.take_back((self.tasks[key]["last"] or {}).get("star"))
 
-    def balance(self, who: str) -> int:
-        return sum(r["stars"] for r in self.stars if r["who"] == who and not r["wait"])
+    # --- returfrist og fødselsdage ---------------------------------------------------------
 
-    def grown(self, by: str) -> None:
-        """Kun en voksen må det her."""
-        if by in self.settings["kids"]:
-            raise BookError("adult")
+    def can_return(self, parcel: Mapping[str, Any], today: date) -> None:
+        """Pakken er kommet, så fristen for at fortryde købet løber nu."""
+        key = _text(parcel["id"], 200)
+        if not self.settings["returns"] or key in self.returns or len(self.returns) >= MAX_RETURNS:
+            return
+        self.returns[key] = {
+            "name": _text(parcel.get("name")), "shop": _text(parcel.get("from")),
+            "day": today.isoformat(),
+            "last": (today + timedelta(days=RETURN_DAYS)).isoformat(), "keep": False,
+        }  # fmt: skip
 
-    def approve(self, key: Any, ok: bool, by: str) -> None:
-        self.grown(by)
-        row = next((r for r in self.stars if r["id"] == key and r["wait"]), None)
-        if row is None:
+    def keep(self, key: Any) -> None:
+        """Den bliver, så der skal ikke mindes om fristen."""
+        if key not in self.returns:
             raise BookError("gone")
-        if ok:
-            row["wait"] = False
-        else:
-            self.stars.remove(row)
+        self.returns[key]["keep"] = True
 
-    def pay(self, who: Any, stars: Any, text: Any, by: str, today: date) -> None:
-        """Udbetal eller brug stjerner."""
-        self.grown(by)
-        count = _whole(stars, 1, 100_000)
-        if who not in self.settings["kids"] or not count or count > self.balance(who):
-            raise BookError("stars")
-        self.stars.append(
-            {
-                "id": new_id(), "who": who, "stars": -count, "text": _text(text),
-                "day": today.isoformat(), "task": "", "wait": False,
-            }
-        )  # fmt: skip
+    def move_return(self, key: Any, last: Any) -> None:
+        """Nogle butikker giver længere tid."""
+        if key not in self.returns:
+            raise BookError("gone")
+        if (when := _day(last)) is None:
+            raise BookError("date")
+        self.returns[key].update(last=when, keep=False)
+
+    def open_returns(self, today: date) -> list[dict[str, Any]]:
+        now = today.isoformat()
+        rows = [{"id": k, **r} for k, r in self.returns.items() if not r["keep"]]
+        return sorted((r for r in rows if r["last"] >= now), key=lambda r: r["last"])
+
+    def save_birthday(self, raw: Mapping[str, Any]) -> str:
+        key = str(raw.get("id") or "")
+        if key and key not in self.birthdays:
+            raise BookError("gone")
+        if not key and len(self.birthdays) >= MAX_BIRTHDAYS:
+            raise BookError("full")
+        if not (name := _text(raw.get("name"))):
+            raise BookError("name")
+        if (when := _day(raw.get("day"))) is None:
+            raise BookError("date")
+        key = key or new_id()
+        self.birthdays[key] = {"name": name, "day": when, "year": raw.get("year") is not False}
+        return key
+
+    def remove_birthday(self, key: Any) -> None:
+        if self.birthdays.pop(key, None) is None:
+            raise BookError("gone")
+
+    def next_birthdays(self, today: date) -> list[dict[str, Any]]:
+        """Hver fødselsdag næste gang, den nærmeste først. Er årstallet ukendt, er age None."""
+        rows = []
+        for key, row in self.birthdays.items():
+            born = date.fromisoformat(row["day"])
+            at = _birthday(born, today.year)
+            at = at if at >= today else _birthday(born, today.year + 1)
+            age = at.year - born.year
+            rows.append(
+                {"id": key, "name": row["name"], "born": row["day"], "year": row["year"],
+                 "day": at.isoformat(), "left": (at - today).days,
+                 "age": age if row["year"] and age > 0 else None}
+            )  # fmt: skip
+        return sorted(rows, key=lambda r: (r["left"], r["name"]))
 
     # --- det, der haster -------------------------------------------------------------------
 
@@ -584,6 +579,8 @@ class Book:
         old = (today - timedelta(days=14)).isoformat()
         self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
+        late = (today - timedelta(days=30)).isoformat()  # så den samme pakke ikke kommer igen
+        self.returns = {k: r for k, r in self.returns.items() if r["last"] >= late}
         month = (today - timedelta(days=30)).isoformat()
         self.tasks = {k: t for k, t in self.tasks.items() if not t["done"] or t["done"] >= month}
         return self.dump() != before
@@ -627,11 +624,21 @@ class Book:
             ]
             new["people"] = [p for p in rows if p["id"] and p["phone"]]
         for name in ("parcels", "hide", "track", "overview", "tasks", "dinner", "dinner_own",
-                     "voice", "star_check"):  # fmt: skip
+                     "voice", "star_check", "returns"):  # fmt: skip
             if name in raw:
                 new[name] = bool(raw[name])
         if "kids" in raw:
             new["kids"] = _people(raw["kids"] or [])
+        if "players" in raw:
+            new["players"] = _people(raw["players"] or [])
+        if "kids" in raw or "players" in raw:  # børn er altid med
+            new["players"] = list(dict.fromkeys([*new["players"], *new["kids"]]))
+        for name, top in (("std_points", MAX_POINTS), ("std_xp", MAX_XP), ("goal_xp", 100_000),
+                          ("birthday_days", 60)):  # fmt: skip
+            if name in raw:
+                new[name] = _whole(raw[name], 0, top) or 0
+        if "goal_text" in raw:
+            new["goal_text"] = _text(raw["goal_text"], 120)
         if "shops" in raw:
             new["shops"] = [z for x in _some(raw["shops"]) if (z := _text(x, 255))[:5] == "zone."]
         if "star_value" in raw:
@@ -667,14 +674,19 @@ class Book:
                 book.tasks[key] = book._old_task(task, today)
             for day in raw.out:
                 book.put_out(day)
-            for row in raw.stars[-MAX_STARS:]:
-                who, day = _who(row["who"]), _day(row["day"])
-                count = _whole(row["stars"], -100_000, 100_000)
-                if not who or not day or not count or not ROW_ID.match(row["id"]):
+            for key, row in list(raw.returns.items())[:MAX_RETURNS]:
+                when, last = _day(row["day"]), _day(row["last"])
+                if not when or not last:
                     raise BookError("backup")
-                task = row["task"] if ROW_ID.match(str(row["task"])) else ""
-                keep = {"id": row["id"], "text": _text(row["text"], 200), "wait": bool(row["wait"])}
-                book.stars.append({**keep, "who": who, "day": day, "stars": count, "task": task})
+                book.returns[_text(key, 200)] = {
+                    "name": _text(row["name"]), "shop": _text(row["shop"]), "day": when,
+                    "last": last, "keep": bool(row["keep"]),
+                }  # fmt: skip
+            for key, row in raw.birthdays.items():
+                if not ROW_ID.match(key):
+                    raise BookError("backup")
+                book.birthdays[key] = book.birthdays.pop(book.save_birthday(row))
+            book.restore_game(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -692,6 +704,10 @@ class Book:
         tasks = {**other.tasks, **self.tasks}
         if len(parcels) > MAX_PARCELS or len(notes) > MAX_NOTES or len(tasks) > MAX_TASKS:
             raise BookError("full")
-        if not self.stars:  # to konti kan ikke lægges sammen uden at tælle noget to gange
-            self.stars = deepcopy(other.stars)
+        # To konti kan ikke lægges sammen uden at tælle noget to gange
+        if not self.stars and not self.tally:
+            self.stars, self.tally = deepcopy(other.stars), deepcopy(other.tally)
+            self.won = deepcopy(other.won)
+        self.returns = {**other.returns, **self.returns}
+        self.birthdays = {**other.birthdays, **self.birthdays}
         self.parcels, self.notes, self.tasks = parcels, notes, tasks

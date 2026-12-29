@@ -32,6 +32,9 @@
     },
     "add_task": {
       "service": "mdi:checkbox-marked-circle-plus-outline"
+    },
+    "give_points": {
+      "service": "mdi:trophy-outline"
     }
   }
 }

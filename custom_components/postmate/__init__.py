@@ -28,11 +28,13 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import hub
+from . import hub, mates
 from .book import Book, BookError
 from .const import BACKUP, DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import PostMate, PostMateEntry
+from .game import MAX_POINTS, MAX_XP
 from .message import read
+from .trophies import GROUPS, TROPHIES
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "todo"]
@@ -105,7 +107,7 @@ def ws_subscribe(
         if mate := _mate(hass):
             connection.send_message(websocket_api.event_message(msg["id"], mate.public()))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, send)
+    mates.watch(connection, msg["id"], async_dispatcher_connect(hass, SIGNAL, send))
     connection.send_result(msg["id"])
     send()
 
@@ -119,6 +121,7 @@ async def _parcel(mate: PostMate, data: dict[str, Any]) -> Any:
 
 async def _got_parcel(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.got_parcel(data["id"], mate.today)
+    mate.book.can_return({"id": data["id"], **mate.book.parcel(data["id"])}, mate.today)
     await mate.changed()
 
 
@@ -153,6 +156,7 @@ async def _move_task(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _undo_task(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.late(data["id"], data["by"])
     mate.book.undo_task(data["id"])
     await mate.changed()
 
@@ -172,13 +176,65 @@ async def _remove_task(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _star(mate: PostMate, data: dict[str, Any]) -> None:
-    mate.book.approve(data["id"], bool(data["ok"]), data["by"])
-    await mate.changed()
+    await mate.approve(data["id"], bool(data["ok"]), data["by"])
 
 
 async def _pay(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.pay(data["who"], data["stars"], data.get("text"), data["by"], mate.today)
     await mate.changed()
+
+
+async def _give(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.give(data, data["by"])
+
+
+async def _buy(mate: PostMate, data: dict[str, Any]) -> Any:
+    return await mate.buy(data["id"], data["who"], data["by"])
+
+
+async def _serve(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.serve(data["id"], bool(data["ok"]), data["by"])
+
+
+async def _item(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_item(data["item"], data["by"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_item(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_item(data["id"], data["by"])
+    await mate.changed()
+
+
+async def _trophies(mate: PostMate, data: dict[str, Any]) -> Any:
+    """Alle trofæer med navn på dansk og engelsk. De ændrer sig ikke, så de hentes én gang."""
+    return {"trophies": [{"id": k, **t} for k, t in TROPHIES.items()], "groups": GROUPS}
+
+
+async def _keep(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.keep(data["id"])
+    await mate.changed()
+
+
+async def _move_return(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.move_return(data["id"], data["last"])
+    await mate.changed()
+
+
+async def _birthday(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_birthday(data["birthday"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_birthday(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_birthday(data["id"])
+    await mate.changed()
+
+
+async def _gift(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"new": bool(await mate.buy_gift(data["id"], data["by"]))}
 
 
 async def _out(mate: PostMate, data: dict[str, Any]) -> None:
@@ -232,6 +288,8 @@ async def _test(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"sent": await mate.test()}
 
 
+# Det, der flytter point, kan kun fortrydes kort, og kun hvis alt kan lægges tilbage
+REGRET, MINUTES = {"move_task", "star", "pay", "give", "buy", "serve"}, 2
 ACTIONS: dict[str, Action] = {
     "parcel": _parcel,
     "got_parcel": _got_parcel,
@@ -248,6 +306,17 @@ ACTIONS: dict[str, Action] = {
     "remove_task": _remove_task,
     "star": _star,
     "pay": _pay,
+    "give": _give,
+    "buy": _buy,
+    "serve": _serve,
+    "item": _item,
+    "remove_item": _remove_item,
+    "trophies": _trophies,
+    "keep": _keep,
+    "move_return": _move_return,
+    "birthday": _birthday,
+    "remove_birthday": _remove_birthday,
+    "gift": _gift,
     "out": _out,
     "place": _place,
     "guests": _guests,
@@ -281,9 +350,13 @@ async def ws_do(
         connection.send_error(msg["id"], "admin", "Only administrators can change this")
         return
     try:
-        result = await ACTIONS[msg["action"]](
-            mate, {**msg["data"], "by": mate.person(connection.user.id)}
-        )
+        work = ACTIONS[msg["action"]](mate, {**msg["data"], "by": mate.person(connection.user.id)})
+        if msg["action"] in REGRET:
+            result = await mate.regrets.run(work, MINUTES * 60, whole=True)
+        elif msg["action"].startswith("remove_"):
+            result = await mate.regrets.run(work)
+        else:
+            result = await work
     except BookError as err:
         connection.send_error(msg["id"], str(err), str(err))
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -386,9 +459,16 @@ def _register_services(hass: HomeAssistant) -> None:
 
     async def add_task(call: ServiceCall) -> None:
         day = call.data.get("day")
-        raw = {**call.data, "day": day and day.isoformat()}
+        raw = {**call.data, "day": day and day.isoformat(), "stars": call.data.get("points")}
         try:
             await mate().save_task(raw, mate().person(call.context.user_id))
+        except BookError as err:
+            raise refuse(err) from err
+
+    async def give_points(call: ServiceCall) -> None:
+        by = mate().person(call.context.user_id)
+        try:
+            await mate().give({**call.data, "stars": call.data["points"]}, by)
         except BookError as err:
             raise refuse(err) from err
 
@@ -445,6 +525,23 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("every"): vol.In(["day", "week", "weeks", "month"]),
                 vol.Optional("turn"): cv.boolean,
                 vol.Optional("high"): cv.boolean,
+                vol.Optional("points"): vol.All(vol.Coerce(int), vol.Range(0, MAX_POINTS)),
+                vol.Optional("xp"): vol.All(vol.Coerce(int), vol.Range(0, MAX_XP)),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "give_points",
+        give_points,
+        vol.Schema(
+            {
+                vol.Required("who"): cv.entity_id,
+                vol.Optional("points", default=0): vol.All(
+                    vol.Coerce(int), vol.Range(0, MAX_POINTS)
+                ),
+                vol.Optional("xp", default=0): vol.All(vol.Coerce(int), vol.Range(0, MAX_XP)),
+                vol.Optional("text", default=""): cv.string,
             }
         ),
     )

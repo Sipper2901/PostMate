@@ -79,4 +79,38 @@ add_task:
       selector:
         text:
           multiline: true
+    points:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    xp:
+      selector:
+        number:
+          min: 0
+          max: 500
+          mode: box
 get_overview:
+give_points:
+  fields:
+    who:
+      required: true
+      selector:
+        entity:
+          domain: person
+    points:
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    xp:
+      selector:
+        number:
+          min: 0
+          max: 500
+          mode: box
+    text:
+      selector:
+        text:

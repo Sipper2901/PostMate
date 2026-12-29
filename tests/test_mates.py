@@ -108,3 +108,12 @@ async def test_det_postmate_selv_ved(hass, entry) -> None:  # noqa: F811
     rows = mates.ask(hass, "today")["postmate"]
     assert [r["id"] for r in rows][0] == "waste" and "Sko" in rows[1]["text"]
     assert "9999" not in str(rows)
+
+
+async def test_foedselsdage_til_de_andre(hass, entry) -> None:  # noqa: F811
+    mate = entry.runtime_data
+    for days in (2, 20):
+        born = (mate.today + timedelta(days=days)).replace(year=1990)
+        mate.book.save_birthday({"name": f"P{days}", "day": born.isoformat()})
+    [row] = mates.ask(hass, "birthdays")["postmate"]
+    assert row["name"] == "P2" and row["days"] == 2 and row["age"] > 30 and "P2" in row["text"]

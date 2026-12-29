@@ -12,6 +12,10 @@
 
 - 🗑️ **Put out tonight.** The day before collection, the top of the screen says which bins go out. Tap *It's out*, and everyone at home knows.
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
+- 🏆 **Points and trophies.** Give a task points, and whoever does it earns both XP and points to spend. XP gives new levels and more than 900 trophies, each with its own picture.
+- 🛍️ **The shop.** Spend the points on something nice: more than 300 things on 11 shelves, such as food, free time, trips, family, children, couples and small boosts in the game. Change the prices and add your own. A purchase must be confirmed and can be undone for two minutes.
+- ↩️ **Return deadlines.** Enter the last day to send something back, and you are told in time.
+- 🎂 **Birthdays.** Get told well ahead. MenuMate can suggest a cake, and BarMate drinks.
 - 📦 **Parcels without other integrations.** Enter the number, and PostMate follows the parcel itself at PostNord, GLS, Danske Fragtmænd and Budbee.
 - ⏰ **No parcels sent back.** Get a message two days before and on the last day a parcel can be collected. If nobody knows the deadline, the message comes after five days.
 - 📍 **Near the parcel shop.** Choose a zone, and you are told about the parcel when you pass by.
@@ -62,7 +66,12 @@ Tap ✨ at the top. The menu is the same in all seven apps and only shows what y
 - 🎉 **Guests** and 🧳 **We're going away.** One tap gets every app ready for your guests, or puts the home on pause until you are back.
 - 💰 **Saved.** What the apps have saved you this month and this year. Estimates are marked.
 - 🔔 **Notifications.** Quiet at night, wait until I'm home, and several messages gathered into one. Smoke, water, timers and other urgent things always get through.
+- 🔎 **Search everything.** Type *drill*, for example, and it looks through all your Mate apps at once.
+- 📅 **The week ahead.** Bins, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
+- ↩️ **Undo.** When you delete something, a button right afterwards puts it back.
 - 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
+- 💾 **Backup of all apps.** One tap gives you one file with everything from all your Mate apps, including photos, receipts and 3D models. When you import it again, you first see what is in it and choose which apps to use it for. Passwords and keys are not included. Keep the file where only you can get to it.
+- 🗓️ **Automatic backup.** Switch it on, and a backup is saved every week in the folder `mates_backup` next to your configuration. The four newest are kept. Tap *Try* to see whether one works without changing anything. Download a copy to your computer now and then, because the folder is on the same disk.
 
 ## Together with the other Mate apps
 

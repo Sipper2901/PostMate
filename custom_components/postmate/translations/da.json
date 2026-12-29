@@ -91,6 +91,30 @@
     },
     "person": {
       "message": "Opslaget er ikke til den person"
+    },
+    "stars": {
+      "message": "Der er ikke point nok"
+    },
+    "give": {
+      "message": "Vælg en, der er med, og hvor meget de skal have"
+    },
+    "self": {
+      "message": "Man kan ikke give sig selv en bonus"
+    },
+    "adult": {
+      "message": "Det kan kun en voksen"
+    },
+    "number": {
+      "message": "Tallet passer ikke"
+    },
+    "invalid": {
+      "message": "Det kan ikke bruges"
+    },
+    "price": {
+      "message": "Skriv, hvad den koster i point"
+    },
+    "buyer": {
+      "message": "Vælg en, der samler point"
     }
   },
   "services": {
@@ -185,12 +209,42 @@
         "high": {
           "name": "Vigtig",
           "description": "Står over de andre samme dag."
+        },
+        "points": {
+          "name": "Point",
+          "description": "Det, opgaven giver til butikken."
+        },
+        "xp": {
+          "name": "XP",
+          "description": "Tæller med i niveau og trofæer."
         }
       }
     },
     "get_overview": {
       "name": "Hent overblik",
       "description": "Svarer med pakker, affald, aftaler, opslag og opgaver. Koder er ikke med."
+    },
+    "give_points": {
+      "name": "Giv point",
+      "description": "Giver en bonus uden en opgave.",
+      "fields": {
+        "who": {
+          "name": "Til",
+          "description": "Personen, der får dem. Vælg en, der er med i spillet."
+        },
+        "points": {
+          "name": "Point",
+          "description": "Kan bruges i butikken."
+        },
+        "xp": {
+          "name": "XP",
+          "description": "Tæller med i niveau og trofæer."
+        },
+        "text": {
+          "name": "Hvorfor",
+          "description": "Fx Du hjalp mormor."
+        }
+      }
     }
   },
   "selector": {
