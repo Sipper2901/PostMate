@@ -246,3 +246,20 @@ async def test_finder_selv_telefonen(hass, entry) -> None:  # noqa: F811
     assert mate.own_phones() == {BO: "mobile_app_bos_iphone"}
     mate.book.set_settings({"people": [{"id": BO, "phone": "mobile_app_ny"}]})
     assert mate.phones_of(BO) == ["mobile_app_ny"]
+
+
+async def test_mind_om_naar_morgenbeskeden_kommer_paa_samme_tid(
+    hass,
+    entry,  # noqa: F811
+    phones,  # noqa: F811
+    freezer,
+) -> None:
+    mate = entry.runtime_data
+    mate.book.set_settings({"phones": ["mobile_app_anna"], "morning": 8, "task_hour": 8})
+    mate.book.save_task({"text": "Alles", "day": "2026-12-28"}, "", mate.today)
+    mate.book.save_task({"text": "Bos", "who": [BO], "day": "2026-12-28"}, "", mate.today)
+    freezer.move_to(mate.now.astimezone(mate.zone).replace(hour=8, minute=0, second=0))
+    await mate._minute(mate.now)
+    # Anna har opgaven i sin morgenbesked. Bos egen telefon er ikke på den fælles liste
+    assert len(phones["anna"]) == 1 and "Alles" in phones["anna"][0].data["message"]
+    assert [c.data["message"] for c in phones["bo"]] == ["☑️ Bos"]

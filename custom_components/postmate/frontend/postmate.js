@@ -226,10 +226,22 @@ class Base extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this.link) this.link.removeEventListener("ready", this.reopen);
+    this.link = null;
+    this.hangUp();
+  }
+
+  hangUp() {
     clearTimeout(this.retry);
     if (this.stop) this.stop.then((stop) => stop()).catch(() => {});
     this.stop = null;
   }
+
+  /** Efter en genstart er Home Assistant klar, før PostMate er det. Derfor åbner siden selv igen. */
+  reopen = () => {
+    this.hangUp();
+    this.connect();
+  };
 
   connect() {
     if (!this._hass || !this.isConnected || this.stop) return;
@@ -243,15 +255,20 @@ class Base extends HTMLElement {
       }
     });
     this.draw();
-    this.stop = this._hass.connection.subscribeMessage((data) => {
+    if (!this.link) {
+      this.link = this._hass.connection;
+      this.link.addEventListener("ready", this.reopen);
+    }
+    const stop = (this.stop = this.link.subscribeMessage((data) => {
       this.data = data;
       this.draw();
       // Et åbent vindue med aftensmaden følger med, men ikke mens man skriver
       const open = this.dialog.open && this.dialog.querySelector("#dinner");
       const wish = open && open.querySelector("[name=wish]");
       if (open && !(wish && (wish.value || this.shadowRoot.activeElement === wish))) this.showDinner(open.dataset.day);
-    }, { type: "postmate/subscribe" });
-    this.stop.catch(() => {
+    }, { type: "postmate/subscribe" }, { resubscribe: false }));
+    stop.catch(() => {
+      if (this.stop !== stop) return; // en nyere er i gang
       // Home Assistant er måske ved at starte
       this.stop = null;
       this.failed = true;
