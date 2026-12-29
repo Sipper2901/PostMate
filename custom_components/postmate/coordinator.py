@@ -144,6 +144,10 @@ SAY = {
     "tidy2": ("Gør toilettet rent", "Clean the toilet"),
     "tidy3": ("Tøm skraldespanden i køkkenet", "Empty the kitchen bin"),
     "tidy4": ("Dæk bord til {n}", "Set the table for {n}"),
+    "board_full": (
+        "Der er ikke plads til flere opgaver på tavlen",
+        "There is no room for more tasks on the board",
+    ),
     "tidied": ("{n} opgaver er lagt på tavlen", "{n} tasks added to the board"),
     "use_waste": ("Husk skraldespandene med {names}", "Remember the bins with {names}"),
     "use_calendars": ("Vis aftaler fra {names}", "Show events from {names}"),
@@ -559,7 +563,11 @@ class PostMate:
         new = [t for t in texts if t not in have]
         if not new:
             return []
-        self.book.save_task({"text": "\n".join(new), "day": self.today.isoformat()}, "", self.today)
+        day = self.today.isoformat()
+        try:
+            self.book.save_task({"text": "\n".join(new), "day": day}, "", self.today)
+        except BookError:
+            return [self.say("board_full")]
         await self.changed()
         return [self.say("tidied", n=len(new))]
 
