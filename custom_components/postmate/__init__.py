@@ -28,6 +28,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
+from . import hub
 from .book import Book, BookError
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import PostMate, PostMateEntry
@@ -55,6 +56,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: PostMateEntry) -> bool:
     mate = entry.runtime_data = PostMate(hass, entry)
     await mate.load()
+    await hub.attach(hass, entry)
     url = hass.data[DOMAIN]["url"]
     await panel_custom.async_register_panel(
         hass,
@@ -169,6 +171,16 @@ async def _remove_task(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _star(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.approve(data["id"], bool(data["ok"]), data["by"])
+    await mate.changed()
+
+
+async def _pay(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.pay(data["who"], data["stars"], data.get("text"), data["by"], mate.today)
+    await mate.changed()
+
+
 async def _out(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.put_out(data["day"], bool(data.get("out", True)))
     await mate.changed()
@@ -234,6 +246,8 @@ ACTIONS: dict[str, Action] = {
     "take_task": _take_task,
     "task_word": _task_word,
     "remove_task": _remove_task,
+    "star": _star,
+    "pay": _pay,
     "out": _out,
     "place": _place,
     "guests": _guests,

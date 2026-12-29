@@ -1,7 +1,7 @@
 {
   "domain": "postmate",
   "name": "PostMate",
-  "after_dependencies": ["calendar", "imap", "mobile_app", "person", "seventeentrack", "weather"],
+  "after_dependencies": ["ai_task", "calendar", "conversation", "imap", "mobile_app", "person", "seventeentrack", "weather"],
   "codeowners": ["@Sipper2901"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/Sipper2901/PostMate/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

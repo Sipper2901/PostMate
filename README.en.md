@@ -13,6 +13,10 @@
 - 🗑️ **Put out tonight.** The day before collection, the top of the screen says which bins go out. Tap *It's out*, and everyone at home knows.
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
 - 📦 **Parcels without other integrations.** Enter the number, and PostMate follows the parcel itself at PostNord, GLS, Danske Fragtmænd and Budbee.
+- ⏰ **No parcels sent back.** Get a message two days before and on the last day a parcel can be collected. If nobody knows the deadline, the message comes after five days.
+- 📍 **Near the parcel shop.** Choose a zone, and you are told about the parcel when you pass by.
+- ⭐ **Stars and pocket money.** Give a task stars. Children collect them, and an adult can approve first and pay them out. You decide what a star is worth.
+- 🎙️ **Talk to Assist:** *Which bin goes out?*, *Are there any parcels today?* or *Put buy milk on the notice board*.
 - 📧 **Find parcels in e-mails.** One e-mail account per person, and parcels appear by themselves, whatever the carrier.
 - 👥 **Several people.** Each parcel has a name, and only the person it is for is told.
 - 📋 **Paste the message from the carrier**, and PostMate finds the carrier, number, place and code.
@@ -48,6 +52,17 @@ Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Fur
 3. Tick the account under the cog in PostMate, and choose who it belongs to.
 
 Only e-mails that mention a carrier are read. Links in e-mails are never used, as they can be fake.
+
+## ✨ All Mate apps in one
+
+Tap ✨ at the top. The menu is the same in all seven apps and only shows what your apps can use.
+
+- ☀️ **Today.** The most important things from every app in one place. In the evening it also shows what is open or on before you go to bed.
+- 📷 **Scan anything.** Take a photo of a receipt, a bottle, a filament spool, a parcel message or a rating plate, and the right app opens with the fields filled in. It needs an AI that can read photos. The photo is only sent to the one you have chosen in Home Assistant.
+- 🎉 **Guests** and 🧳 **We're going away.** One tap gets every app ready for your guests, or puts the home on pause until you are back.
+- 💰 **Saved.** What the apps have saved you this month and this year. Estimates are marked.
+- 🔔 **Notifications.** Quiet at night, wait until I'm home, and several messages gathered into one. Smoke, water, timers and other urgent things always get through.
+- 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
 
 ## Together with the other Mate apps
 

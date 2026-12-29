@@ -15,6 +15,8 @@ from .waste import TOWNS
 
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
 MAX_TASKS, MAX_WORDS = 300, 50
+MAX_STARS = 400  # linjer på stjernekontoen. De ældste bliver lagt sammen, så intet går tabt
+LYING = 5  # dage i pakkeshoppen, før vi siger til, når ingen kender den sidste dag
 PAPERS = ("yellow", "pink", "blue", "green", "orange", "white")
 TASK = ("open", "doing", "done")
 EVERY = {"day": 1, "week": 7, "weeks": 14, "month": 0}
@@ -30,6 +32,9 @@ SETTINGS: dict[str, Any] = {
     "overview": True,  # det, de andre Mate-apps ved om i dag
     # MenuMates aftensmad og hvem der laver den. dinner_own: kun den må skifte retten
     "dinner": False, "dinner_own": False,
+    "voice": True, "shops": [],  # zoner med ens pakkeshop
+    # Børn, der får stjerner for opgaver, hvad en stjerne er værd, og om en voksen siger ja først
+    "kids": [], "star_value": 0.0, "star_check": False,
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
 
@@ -130,6 +135,11 @@ class Book:
             for name, empty in (("by", ""), ("to", []), ("ask", False), ("choices", [])):
                 note.setdefault(name, deepcopy(empty))
             note.setdefault("replies", {})
+        for task in self.tasks.values():
+            task.setdefault("stars", 0)
+        # Stjernekontoen: {id, who, stars, text, day, task, wait}. En udbetaling er minus
+        self.stars: list[dict[str, Any]] = data.get("stars") or []
+        self.away: dict[str, Any] | None = data.get("away")  # vi er på rejse: {"back": dag}
         self.out: list[str] = data.get("out") or []  # tømmedage, hvor spandene er stillet ud
         # Den seneste tilstand, vi har sagt til om: {stregkode: {status, day}}
         self.known: dict[str, dict[str, str]] = data.get("known") or {}
@@ -149,6 +159,8 @@ class Book:
             "placed": self.placed,
             "bins": self.bins,
             "mails": self.mails,
+            "stars": self.stars,
+            "away": self.away,
             "settings": self.settings,
         }
 
@@ -377,7 +389,10 @@ class Book:
             "every": every,
             "turn": bool(raw.get("turn")) and bool(every),
             "high": bool(raw.get("high")),
+            "stars": _whole(raw.get("stars", old.get("stars")), 0, 10) or 0,
         }
+        if by in self.settings["kids"]:  # et barn bestemmer ikke selv lønnen
+            fields["stars"] = old.get("stars", 0)
         if key:
             old.update(fields, text=texts[0])
             return [key]
@@ -398,8 +413,13 @@ class Book:
         if status == task["status"] and not (task["every"] and status == "done"):
             return False
         now = today.isoformat()
+        if status != "done" and task["status"] == "done":
+            self._regret(key)
         if status == "done":
+            star = self._award(key, by, task["who"][:1] if task["turn"] else task["who"], today)
             task["last"] = {"day": now, "by": _who(by)}
+            if star:
+                task["last"]["star"] = star
             if task["every"]:
                 task["last"].update(before=task["day"], who=list(task["who"]))
                 due = date.fromisoformat(task["day"])
@@ -418,6 +438,7 @@ class Book:
         last = task["last"] or {}
         if not last.get("before"):
             raise BookError("gone")
+        self._regret(key)
         task.update(day=last["before"], who=last["who"], last=None, status="open", done=None)
 
     def take_task(self, key: Any, who: Any) -> None:
@@ -442,6 +463,90 @@ class Book:
         done = sorted((t for t in rows if t["done"]), key=lambda t: t["done"], reverse=True)
         return [t for t in rows if not t["done"]] + done
 
+    # --- stjerner --------------------------------------------------------------------------
+
+    def _award(self, key: str, by: str, turn: list[str], today: date) -> str:
+        """Stjernerne går til barnet, der gjorde det, eller til det, der havde opgaven.
+        Svarer med linjens id."""
+        task, kids = self.tasks[key], self.settings["kids"]
+        who = next((w for w in [_who(by), *turn] if w in kids), "")
+        if not task["stars"] or not who:
+            return ""
+        star = new_id()
+        self.stars.append(
+            {
+                "id": star, "who": who, "stars": task["stars"], "text": task["text"],
+                "day": today.isoformat(), "task": key, "wait": self.settings["star_check"],
+            }
+        )  # fmt: skip
+        if len(self.stars) > MAX_STARS:
+            self._fold()
+        return star
+
+    def _fold(self) -> None:
+        """Læg de ældste linjer sammen til én for hvert barn."""
+        old, new = self.stars[: MAX_STARS // 2], self.stars[MAX_STARS // 2 :]
+        sums: dict[str, int] = {}
+        for row in old:
+            if not row["wait"]:
+                sums[row["who"]] = sums.get(row["who"], 0) + row["stars"]
+        first = {"text": "", "day": old[-1]["day"], "task": "", "wait": False}
+        folded = [{"id": new_id(), "who": w, "stars": n, **first} for w, n in sums.items()]
+        self.stars = [*folded, *(r for r in old if r["wait"]), *new]
+
+    def _regret(self, key: str) -> None:
+        """Opgaven var alligevel ikke lavet, så de stjerner, den gav sidst, går tilbage."""
+        star = (self.tasks[key]["last"] or {}).get("star")
+        self.stars = [r for r in self.stars if not star or r["id"] != star]
+
+    def balance(self, who: str) -> int:
+        return sum(r["stars"] for r in self.stars if r["who"] == who and not r["wait"])
+
+    def grown(self, by: str) -> None:
+        """Kun en voksen må det her."""
+        if by in self.settings["kids"]:
+            raise BookError("adult")
+
+    def approve(self, key: Any, ok: bool, by: str) -> None:
+        self.grown(by)
+        row = next((r for r in self.stars if r["id"] == key and r["wait"]), None)
+        if row is None:
+            raise BookError("gone")
+        if ok:
+            row["wait"] = False
+        else:
+            self.stars.remove(row)
+
+    def pay(self, who: Any, stars: Any, text: Any, by: str, today: date) -> None:
+        """Udbetal eller brug stjerner."""
+        self.grown(by)
+        count = _whole(stars, 1, 100_000)
+        if who not in self.settings["kids"] or not count or count > self.balance(who):
+            raise BookError("stars")
+        self.stars.append(
+            {
+                "id": new_id(), "who": who, "stars": -count, "text": _text(text),
+                "day": today.isoformat(), "task": "", "wait": False,
+            }
+        )  # fmt: skip
+
+    # --- det, der haster -------------------------------------------------------------------
+
+    def hurry(self, rows: Iterable[Mapping[str, Any]], today: date) -> list[dict[str, Any]]:
+        """Pakker, der snart bliver sendt retur: to dage før og på den sidste dag."""
+        out = []
+        for row in rows:
+            if row["status"] != "at_pickup_point":
+                continue
+            if row["until"]:
+                left = (date.fromisoformat(row["until"]) - today).days
+                if left in (0, 2):
+                    out.append({**row, "left": left})
+            elif (known := self.known.get(row["id"])) and known["status"] == row["status"]:
+                if (today - date.fromisoformat(known["day"])).days == LYING:
+                    out.append({**row, "left": None})
+        return out
+
     def _old_task(self, raw: Mapping[str, Any], today: date) -> dict[str, Any]:
         """En opgave fra en backup, tjekket som var den skrevet ind."""
         made = _day(raw["made"]) or today.isoformat()
@@ -454,6 +559,8 @@ class Book:
             for w in raw["words"][:MAX_WORDS]
         ]
         last = raw.get("last") and {"day": _day(raw["last"]["day"]), "by": _who(raw["last"]["by"])}
+        if last and ROW_ID.match(str(raw["last"].get("star"))):
+            last["star"] = raw["last"]["star"]
         start = _day(raw.get("start")) if task["every"] else None
         task.update(status=status, done=done, words=words, made=made, last=last or None)
         return {**task, "start": start or task["day"]}
@@ -519,9 +626,22 @@ class Book:
                 {"id": _who(p["id"]), "phone": _text(p["phone"], 255)} for p in _some(raw["people"])
             ]
             new["people"] = [p for p in rows if p["id"] and p["phone"]]
-        for name in ("parcels", "hide", "track", "overview", "tasks", "dinner", "dinner_own"):
+        for name in ("parcels", "hide", "track", "overview", "tasks", "dinner", "dinner_own",
+                     "voice", "star_check"):  # fmt: skip
             if name in raw:
                 new[name] = bool(raw[name])
+        if "kids" in raw:
+            new["kids"] = _people(raw["kids"] or [])
+        if "shops" in raw:
+            new["shops"] = [z for x in _some(raw["shops"]) if (z := _text(x, 255))[:5] == "zone."]
+        if "star_value" in raw:
+            try:
+                value = float(str(raw["star_value"] or 0).replace(",", "."))
+            except ValueError as err:
+                raise BookError("number") from err
+            if not 0 <= value <= 10_000:
+                raise BookError("number")
+            new["star_value"] = round(value, 2)
         self.settings = new
 
     @classmethod
@@ -547,6 +667,14 @@ class Book:
                 book.tasks[key] = book._old_task(task, today)
             for day in raw.out:
                 book.put_out(day)
+            for row in raw.stars[-MAX_STARS:]:
+                who, day = _who(row["who"]), _day(row["day"])
+                count = _whole(row["stars"], -100_000, 100_000)
+                if not who or not day or not count or not ROW_ID.match(row["id"]):
+                    raise BookError("backup")
+                task = row["task"] if ROW_ID.match(str(row["task"])) else ""
+                keep = {"id": row["id"], "text": _text(row["text"], 200), "wait": bool(row["wait"])}
+                book.stars.append({**keep, "who": who, "day": day, "stars": count, "task": task})
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -564,4 +692,6 @@ class Book:
         tasks = {**other.tasks, **self.tasks}
         if len(parcels) > MAX_PARCELS or len(notes) > MAX_NOTES or len(tasks) > MAX_TASKS:
             raise BookError("full")
+        if not self.stars:  # to konti kan ikke lægges sammen uden at tælle noget to gange
+            self.stars = deepcopy(other.stars)
         self.parcels, self.notes, self.tasks = parcels, notes, tasks
