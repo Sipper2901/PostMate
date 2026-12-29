@@ -21,7 +21,7 @@ def parcel(**more):
 
 def test_stjernekontoen() -> None:
     book = Book()
-    book.set_settings({"kids": [KID], "star_value": "2,5"})
+    book.set_settings({"kids": [KID], "star_value": "2,5", "owner_check": ""})
     [key] = book.save_task({"text": "Støvsug", "who": [KID], "stars": 3}, MUM, TODAY)
     assert book.settings["star_value"] == 2.5
     book.move_task(key, "done", KID, TODAY)
@@ -63,7 +63,7 @@ def test_en_voksen_siger_ja() -> None:
 
 def test_kontoen_bliver_aldrig_for_lang() -> None:
     book = Book()
-    book.set_settings({"kids": [KID]})
+    book.set_settings({"kids": [KID], "owner_check": ""})
     [key] = book.save_task({"text": "Bord", "stars": 1, "who": [KID], "every": "day"}, MUM, TODAY)
     for _ in range(MAX_STARS + 50):
         book.move_task(key, "done", KID, TODAY)
@@ -156,7 +156,11 @@ async def test_stemmen(hass, entry) -> None:  # noqa: F811
     hass.states.async_set(KID, "home", {"friendly_name": "Ida"})
     assert "ingen tømmedage" in await mate.spoken("waste", {})
     mate.book.set_settings(
-        {"plans": [{"name": "Pap", "start": "2026-12-29", "weeks": 2}], "kids": [KID]}
+        {
+            "plans": [{"name": "Pap", "start": "2026-12-29", "weeks": 2}],
+            "kids": [KID],
+            "owner_check": "",
+        }
     )
     assert await mate.spoken("waste", {}) == "i morgen bliver Pap tømt."
     await mate.spoken("out", {})
@@ -175,7 +179,7 @@ async def test_stemmen(hass, entry) -> None:  # noqa: F811
 
 def test_fortryd_tager_kun_de_rigtige_stjerner() -> None:
     book = Book()
-    book.set_settings({"kids": [KID]})
+    book.set_settings({"kids": [KID], "owner_check": ""})
     [key] = book.save_task({"text": "Bord", "stars": 2, "every": "day"}, MUM, TODAY)
     book.move_task(key, "done", KID, TODAY)
     book.move_task(key, "done", MUM, TODAY)  # en voksen får ingen stjerner

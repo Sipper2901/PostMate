@@ -14,6 +14,13 @@
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
 - 🏆 **Point og trofæer.** Giv en opgave point, så får den, der klarer den, både XP og point at bruge. XP giver nye niveauer og over 900 trofæer med hver sit billede.
 - 🛍️ **Butikken.** Brug pointene på noget rart: over 300 ting på 11 hylder, fx mad, fritid, ture, familie, børn, kærester og små fordele i spillet. Ret priserne, og tilføj jeres egne ting. Et køb skal bekræftes og kan fortrydes i to minutter.
+- 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
+- 🌠 **Ønsker.** Mangler der noget i butikken, kan børnene ønske det. En voksen sætter prisen og lægger det på hylden.
+- 📋 **Opgavepakker.** Flere opgaver, der hører sammen, fx *Rengøring fredag*, med point og XP. Læg dem alle på tavlen med ét tryk, og lav jeres egne.
+- 📷 **Godkend med et billede.** Klarer en anden din opgave, tager de et billede af det. Du får det på telefonen og siger ja eller nej, og først ved et ja får de pointene. Et nej åbner opgaven igen. En anden voksen kan også svare, og under tandhjulet kan du slå billedet eller godkendelsen fra.
+- ⚖️ **Forskellige point.** Den samme opgave kan give flere point til den yngste end til den store.
+- 🧺 **Maskinerne siger selv til.** Når opvaskemaskinen, vaskemaskinen eller tørretumbleren er færdig, kommer opgaven med at tømme den selv på tavlen. Den går på skift mellem dem, der er hjemme, og den, der var ude, står først næste gang. Virker med maskiner, der har en sensor for, hvad de laver, fx fra Home Connect, Miele, LG og Samsung, og med almindelige maskiner, som [WattMate](https://github.com/Sipper2901/WattMate) følger på en måler.
+- 📱 **Hver sin telefon.** Nye opgaver, og opgaver der venter på et svar, går til den rigtige persons telefon. Mangler svaret næste dag, kommer der en påmindelse. PostMate finder selv telefonen, eller du vælger den under tandhjulet.
 - ↩️ **Returfrist.** Skriv den sidste dag for at sende noget retur, så får du besked i tide.
 - 🎂 **Fødselsdage.** Få besked i god tid. MenuMate kan foreslå kage, og BarMate drinks.
 - 📦 **Pakker uden andre integrationer.** Skriv nummeret, så følger PostMate selv pakken hos PostNord, GLS, Danske Fragtmænd og Budbee.

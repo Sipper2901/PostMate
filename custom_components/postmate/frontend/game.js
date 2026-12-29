@@ -38,6 +38,8 @@ button.cup { background: none; color: inherit; font: inherit; }
 .parcel > .medal { flex: none; width: 44px; margin: 0; }
 .player b.name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .player .name .face { width: 28px; height: 28px; font-size: .85rem; }
+.pot { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .pot:last-child { border: 0; }
+.packrow { display: flex; gap: 6px; margin: 6px 0; } .packrow input { margin: 0; min-width: 0; padding: 8px; } .packrow input:first-child { flex: 1 1 60%; } .packrow input[type=number] { flex: 0 1 72px; }
 .row { display: flex; gap: 6px; margin-top: 10px; }
 .row .medal { width: 44px; margin: 0; }
 #cheer { position: fixed; inset: 0; margin: auto; width: min(340px, 90vw); height: max-content; padding: 24px; border: 0; border-radius: 24px; background: var(--po); color: var(--on, #fff); text-align: center; overflow: visible; }
@@ -114,7 +116,7 @@ export const withGame = (Base) => class extends Base {
   /** Det, en voksen skal tage stilling til: opgaver, der venter på et ja, og køb, der skal gives. */
   gameTodo() {
     const { waiting, bought } = this.data;
-    const wait = waiting.map((r) => `<div class="post"><span>${esc(this.t0("pointsWait", { who: this.who(r.who), text: r.text, n: r.stars, xp: r.xp }))}</span>${this.grown ? `<button class="btn go" data-act="star" data-id="${esc(r.id)}" data-ok="1" aria-label="${this.t("approve")}">✓</button><button class="btn" data-act="star" data-id="${esc(r.id)}" aria-label="${this.t("starNo")}">✕</button>` : ""}</div>`);
+    const wait = waiting.map((r) => `<div class="post"><span>${esc(this.t0("pointsWait", { who: this.who(r.who), text: r.text, n: r.stars, xp: r.xp }))}</span>${r.photo || r.who === this.me() ? `<button class="btn" data-act="proof" data-id="${esc(r.id)}" aria-label="${this.t(r.photo ? "seePhoto" : "addPhoto")}">📷</button>` : ""}${this.mayApprove(r) ? `<button class="btn go" data-act="star" data-id="${esc(r.id)}" data-ok="1" aria-label="${this.t("approve")}">✓</button><button class="btn" data-act="star" data-id="${esc(r.id)}" aria-label="${this.t("starNo")}">✕</button>` : `<small>${this.waitsFor({ id: r.task })}</small>`}</div>`);
     const open = bought.map((r) => `<div class="post"><span>${esc(this.t0("boughtBy", { who: this.who(r.who), text: r.text }))}</span>${this.grown ? `<button class="btn go" data-act="serve" data-id="${esc(r.id)}" data-ok="1">${this.t("given")}</button><button class="btn" data-act="serve" data-id="${esc(r.id)}" aria-label="${this.t("refund")}">↩︎</button>` : `<small>${this.t("onItsWay")}</small>`}${this.regret && this.regret.id === r.id ? `<button class="btn" data-act="regret">${this.t("undo")}</button>` : ""}</div>`);
     return [...wait, ...open].join("");
   }
@@ -163,7 +165,7 @@ export const withGame = (Base) => class extends Base {
     }
     const todo = this.gameTodo();
     return `<div class="players">${this.ranked().map(([id, r], i) => this.player(id, r, i)).join("")}</div>
-      ${this.goalCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}`;
+      ${this.goalCard()}${this.potCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}${this.wishCard()}`;
   }
 
   roles(settings) {
@@ -240,6 +242,7 @@ export const withGame = (Base) => class extends Base {
 
   profile(id) {
     const row = this.data.game[id];
+    if (!row) return; // ikke med mere
     const { lang } = this;
     const left = (x) => row.have[x.metric] / x.n;
     const won = this.trophies.filter((x) => row.won[x.id]).sort((a, b) => row.won[b.id].localeCompare(row.won[a.id]) || b.n - a.n);
@@ -284,23 +287,29 @@ export const withGame = (Base) => class extends Base {
   taskPay(task) {
     if (!this.players().length || !this.grown) return "";
     const { std_points: points, std_xp: xp } = this.data.settings;
-    return `<h3>⭐ ${this.t("pointsFor")}</h3><div class="two">${this.amount("stars", "points", task.stars ?? points, 1000)}${this.amount("xp", "xp", task.xp ?? xp, 500)}</div><small>${this.t("pointsHint")}</small>`;
+    return `<h3>⭐ ${this.t("pointsFor")}</h3><div class="two">${this.amount("stars", "points", task.stars ?? points, 1000)}${this.amount("xp", "xp", task.xp ?? xp, 500)}</div><small>${this.t("pointsHint")}</small>${this.ownPoints(task.own)}`;
   }
 
   taskPrice(task) {
-    return this.players().length ? [task.stars ? `⭐ ${this.num(task.stars)}` : "", task.xp ? `${task.xp} XP` : ""].filter(Boolean).join(" · ") : "";
+    const own = this.players().filter((id) => (task.own || {})[id] !== undefined);
+    // Mine egne point, eller dem, der står på opgaven. Er der forskel, står de andres i vinduet
+    const turn = task.who ? this.turn(task) : []; // i en opgavepakke er der ingen endnu
+    const who = turn.length === 1 ? turn[0] : this.me();
+    const points = own.includes(who) ? task.own[who] : task.stars;
+    return this.players().length ? [points ? `⭐ ${this.num(points)}` : "", task.xp ? `${task.xp} XP` : ""].filter(Boolean).join(" · ") : "";
   }
 
   // --- butikken ---
 
-  itemForm(id) {
-    const x = this.data.shop.find((r) => r.id === id) || { icon: "🎁", name: "", price: "", on: true, shelf: this.shelf || "things" };
+  /** En ny ting, en gammel eller et ønske, der skal have en pris. */
+  itemForm(id, wish) {
+    const x = this.data.shop.find((r) => r.id === id) || { icon: "🎁", name: "", price: "", on: true, shelf: this.shelf || "things", ...(wish && { icon: wish.icon, name: wish.name }) };
     this.open(`${this.head(this.t(x.id ? "editItem" : "addItem", { name: x.name }))}<form><div class="two"><label>${this.t("icon")}<input name="icon" maxlength="8" value="${esc(x.icon)}"></label><label>${this.t("price")}<input name="price" type="number" inputmode="numeric" min="1" max="100000" value="${x.price}" required></label></div>
       <div class="chips">${ICONS.map((i) => `<button class="chip" type="button" data-act="item-icon" data-icon="${i}" aria-label="${i}">${i}</button>`).join("")}</div>
       <label>${this.t("itemName")}<input name="name" maxlength="80" value="${esc(x.name)}" required></label><label>${this.t("shelf")}<select name="shelf">${this.options(SHELVES.map((s) => [s, this.t0(`g_${s}`)]), x.shelf)}</select></label><small>${this.t("coupleHint")}</small><label class="check"><input type="checkbox" name="on" ${x.on ? "checked" : ""}>${this.t("itemOn")}</label>
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${x.id ? `<button class="btn bad" type="button" data-act="remove_item" data-id="${esc(x.id)}">${this.t("remove")}</button>` : ""}</div></form>`);
     this.onSave = async (data) => {
-      const item = { id: x.id || "", icon: data.get("icon"), name: data.get("name"), price: data.get("price"), shelf: data.get("shelf"), on: data.has("on") };
+      const item = { id: x.id || "", icon: data.get("icon"), name: data.get("name"), price: data.get("price"), shelf: data.get("shelf"), on: data.has("on"), ...(wish && { wish: wish.id }) };
       if (await this.do("item", { item })) this.dialog.close();
     };
   }
@@ -395,7 +404,11 @@ export const withGame = (Base) => class extends Base {
     else if (act === "game-start") this.startGame();
     else if (act === "bonus") this.bonusForm(id);
     else if (act === "pay-out") this.payForm(id);
-    else if (act === "star") this.do("star", { id, ok: !!data.ok }).then((ok) => ok && this.toast(this.t0(data.ok ? "approved" : "starGone"), ok.undo));
+    else if (act === "star") this.do("star", { id, ok: !!data.ok }).then((ok) => {
+      if (!ok) return;
+      if (this.dialog.open) this.dialog.close();
+      this.toast(this.t0(data.ok ? "approved" : "starGone"), ok.undo);
+    });
     else if (act === "serve" && (data.ok || this.armed(el))) this.do("serve", { id, ok: !!data.ok }).then((ok) => ok && this.toast(this.t0(data.ok ? "given" : "refunded"), ok.undo));
     else if (act === "buyer" || act === "shop-shelf") {
       this[act === "buyer" ? "buying" : "shelf"] = id;

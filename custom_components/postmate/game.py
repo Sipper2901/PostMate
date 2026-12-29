@@ -1,7 +1,8 @@
 """XP, niveauer, trofæer og pointbutikken.
 
 Alt ligger på én konto (stars): {id, who, stars (point, minus når de bruges), xp, text, day, task,
-wait, tags, item, open}. wait: en voksen skal sige ja først. open: købt, men ikke fået endnu.
+wait, tags, item, open, owner, photo}. wait: nogen skal sige ja først, og owner er den, der lavede
+opgaven, når det er en anden. photo: billedet af det. open: købt, men ikke fået endnu.
 XP kan ikke bruges, kun samles, så et køb gør aldrig ens niveau lavere. Det, der tæller med i
 trofæerne, står i tally, for de ældste linjer på kontoen bliver lagt sammen.
 """
@@ -9,6 +10,7 @@ trofæerne, står i tally, for de ældste linjer på kontoen bliver lagt sammen.
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Mapping
 from copy import deepcopy
 from datetime import date, timedelta
@@ -16,6 +18,7 @@ from typing import Any
 
 from .fields import BookError, day, new_id, person, text, whole
 from .goods import EFFECTS, GOODS, POWERS, SHELVES
+from .together import MAX_PACKS, MAX_WISHES, Together
 from .trophies import DATES, DAYS, KINDS, TROPHIES, chores, when
 
 MAX_STARS = 400  # linjer på kontoen. De ældste bliver lagt sammen, så intet går tabt
@@ -23,6 +26,7 @@ MAX_ITEMS, MAX_POINTS, MAX_XP, MAX_PRICE = 500, 1000, 500, 100_000
 OLD_STAR = 10  # XP for en stjerne fra før, der var XP
 TAGS = ("high", "big", "ontime", "early", "late", "weekend", "help", *KINDS)
 COUNTS = ("xp", "done", "active", "earned", "spent", "bought", "bonus", "goals", *TAGS, *DATES)
+PHOTO = re.compile(r"[0-9a-f]{32}")
 BIG = 50  # XP for en stor opgave
 STREAK_DAYS = 400
 
@@ -63,13 +67,13 @@ def empty() -> dict[str, Any]:
     return {**dict.fromkeys(COUNTS, 0), "days": {}}
 
 
-class Game:
+class Game(Together):
     """Den del af bogen, der handler om XP og point."""
 
-    settings: dict[str, Any]
     stars: list[dict[str, Any]]
 
     def open_game(self, data: Mapping[str, Any]) -> None:
+        self.open_together(data)
         self.stars = data.get("stars") or []
         self.shop: dict[str, dict[str, Any]] | None = data.get("shop")  # None: ikke fyldt endnu
         self.won: dict[str, dict[str, str]] = data.get("won") or {}
@@ -80,7 +84,8 @@ class Game:
             who: {**empty(), **row} for who, row in (data.get("tally") or {}).items()
         }
         for row in self.stars:  # fra dengang, det kun var stjerner til børn
-            for name, value in (("xp", 0), ("tags", []), ("item", ""), ("open", False)):
+            for name, value in (("xp", 0), ("tags", []), ("item", ""), ("open", False),
+                                ("owner", ""), ("photo", "")):  # fmt: skip
                 row.setdefault(name, deepcopy(value))
             if old and row["stars"] > 0:
                 row["xp"] = min(MAX_XP, row["stars"] * OLD_STAR) if row["text"] else 0
@@ -93,7 +98,8 @@ class Game:
 
     def dump_game(self) -> dict[str, Any]:
         return {"stars": self.stars, "shop": self.shop, "won": self.won, "tally": self.tally,
-                "goal_met": self.goal_met, "boost": self.boost}  # fmt: skip
+                "goal_met": self.goal_met, "boost": self.boost,
+                **self.dump_together()}  # fmt: skip
 
     # --- det, der tæller -------------------------------------------------------------------
 
@@ -212,7 +218,7 @@ class Game:
         row = {
             "id": new_id(), "who": who, "stars": stars, "xp": xp, "text": text(words, 200),
             "day": today.isoformat(), "task": "", "wait": False, "tags": [], "item": "",
-            "open": False, **more,
+            "open": False, "owner": "", "photo": "", **more,
         }  # fmt: skip
         self.stars.append(row)
         if len(self.stars) > MAX_STARS:
@@ -220,16 +226,23 @@ class Game:
         return row
 
     def award(
-        self, key: str, task: Mapping[str, Any], by: str, turn: list[str], today: date, hour: Any
-    ) -> str:
+        self, key: str, task: Mapping[str, Any], by: str, turn: list[str], today: date, hour: Any,
+        photo: str = "",
+    ) -> str:  # fmt: skip
         """XP og point går til den, der gjorde det. Sætter en voksen krydset for et barn, får
-        barnet dem. Svarer med linjens id."""
+        barnet dem. Har en anden lavet opgaven, siger de ja først. Svarer med linjens id."""
         players, kids = self.settings["players"], self.settings["kids"]
         by, mine = person(by), [w for w in turn if w in players]
         doer = by if by in players and (by in mine or by in kids or not mine) else ""
         who = doer or next(iter(mine), "")
-        if not who or not (task["stars"] or task["xp"]):
+        # Den samme opgave kan give den ene mere end den anden
+        stars = (task.get("own") or {}).get(who, task["stars"])
+        if not who or not (stars or task["xp"]):
             return ""
+        kid = self.settings["star_check"] and who in kids
+        owner = task["by"] if self.settings["owner_check"] else ""
+        if owner in (who, by) or (kid and owner in kids):
+            owner = ""
         due, xp = task["day"], task["xp"]
         if self.boost.get(who) == today.isoformat():
             xp *= 2
@@ -241,8 +254,8 @@ class Game:
             "weekend": today.weekday() >= 5, "help": who not in turn and task["by"] != who,
         }  # fmt: skip
         row = self._row(
-            who, task["stars"], xp, task["text"], today, task=key,
-            tags=[t for t in TAGS if tags.get(t)], wait=self.settings["star_check"] and who in kids,
+            who, stars, xp, task["text"], today, task=key, tags=[t for t in TAGS if tags.get(t)],
+            wait=bool(kid or owner), owner=owner, photo=photo if kid or owner else "",
         )  # fmt: skip
         if not row["wait"]:
             self._earn(row)
@@ -265,7 +278,7 @@ class Game:
             if row not in keep:
                 sums[row["who"]] = sums.get(row["who"], 0) + row["stars"]
         first = {"text": "", "day": old[-1]["day"], "task": "", "wait": False, "xp": 0,
-                 "tags": [], "item": "", "open": False}  # fmt: skip
+                 "tags": [], "item": "", "open": False, "owner": "", "photo": ""}  # fmt: skip
         self.stars = [
             *({"id": new_id(), "who": w, "stars": n, **deepcopy(first)} for w, n in sums.items()),
             *keep,
@@ -280,14 +293,28 @@ class Game:
         if by in self.settings["kids"]:
             raise BookError("adult")
 
-    def approve(self, key: Any, ok: bool, by: str) -> str:
-        """Sig ja eller nej til, at opgaven er lavet. Svarer med, hvem det gælder."""
-        self.grown(by)
+    def pending(self, key: Any) -> dict[str, Any]:
         row = next((r for r in self.stars if r["id"] == key and r["wait"]), None)
         if row is None:
             raise BookError("gone")
+        return row
+
+    def may_approve(self, row: Mapping[str, Any], by: str) -> bool:
+        """Den, der lavede opgaven, eller en anden voksen. Aldrig den, der skal have pointene."""
+        kids = self.settings["kids"]
+        if not row["owner"] or not self.settings["owner_check"]:
+            return by not in kids
+        if by in (row["who"], row["owner"]):
+            return by == row["owner"]
+        return by not in kids and (row["who"] in kids or by in self.settings["players"])
+
+    def approve(self, key: Any, ok: bool, by: str) -> str:
+        """Sig ja eller nej til, at opgaven er lavet. Svarer med, hvem det gælder."""
+        row = self.pending(key)
+        if not self.may_approve(row, by):
+            raise BookError("adult" if by in self.settings["kids"] else "owner")
         if ok:
-            row["wait"] = False
+            row.update(wait=False, photo="")
             self._earn(row)
         else:
             self.stars.remove(row)
@@ -325,6 +352,7 @@ class Game:
 
     def stock(self, language: int) -> bool:
         """Fyld butikken op første gang. 0 er dansk, 1 er engelsk."""
+        self.stock_packs(language)
         if self.shop is not None:
             return False
         self.shop = {
@@ -357,6 +385,7 @@ class Game:
         # En superkraft bliver ved med at være den samme, selv om navn og pris er rettet
         effect = shop[key]["effect"] if key in shop else ""
         shop[key] = self._item(icon, name, price, raw.get("on") is not False, shelf, effect)
+        self.wishes.pop(str(raw.get("wish") or ""), None)  # ønsket er gået i opfyldelse
         return key
 
     def remove_item(self, key: Any, by: str) -> None:
@@ -432,6 +461,20 @@ class Game:
 
     # --- backup ----------------------------------------------------------------------------
 
+    def add_goods(self, other: Game) -> None:
+        """Egne varer, pakker og ønsker fra en backup. Dem med samme navn er her allerede."""
+        for mine, more, most in (
+            (self.shop, other.shop, MAX_ITEMS),
+            (self.packs, other.packs, MAX_PACKS),
+            (self.wishes, other.wishes, MAX_WISHES),
+        ):
+            if mine is None or not more:
+                continue
+            names = {row["name"].casefold() for row in mine.values()}
+            for key, row in more.items():
+                if key not in mine and row["name"].casefold() not in names and len(mine) < most:
+                    mine[key] = deepcopy(row)
+
     def restore_game(self, raw: Game) -> None:
         """Tag det med fra en fil. Hver linje bliver tjekket."""
         for row in raw.stars[-MAX_STARS:]:
@@ -445,7 +488,8 @@ class Game:
                     "xp": whole(row["xp"], 0, MAX_XP * 2) or 0, "text": text(row["text"], 200),
                     "task": text(row["task"], 12), "wait": bool(row["wait"]),
                     "tags": [t for t in TAGS if t in row["tags"]], "item": text(row["item"], 12),
-                    "open": bool(row["open"]),
+                    "open": bool(row["open"]), "owner": person(row["owner"]),
+                    "photo": row["photo"] if PHOTO.fullmatch(str(row["photo"])) else "",
                 }
             )  # fmt: skip
         for who, tally in raw.tally.items():
@@ -460,6 +504,7 @@ class Game:
             self.won[who] = {k: w for k in won if k in TROPHIES and (w := day(won[k]))}
         self.goal_met = day(raw.goal_met) or ""
         self.boost = {who: w for who, d in raw.boost.items() if person(who) and (w := day(d))}
+        self.restore_together(raw)
         if raw.shop is not None:
             self.shop = {}
             for key, item in list(raw.shop.items())[:MAX_ITEMS]:

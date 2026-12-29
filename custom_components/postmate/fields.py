@@ -46,6 +46,16 @@ def person(value: Any) -> str:
     return who if re.fullmatch(r"person\.[a-z0-9_]{1,200}", who) else ""
 
 
+def own_points(value: Any) -> dict[str, int]:
+    """Point, der kun gælder for den ene: {person: point}. En tom linje er det samme som ingen."""
+    if value in (None, ""):
+        return {}
+    if not isinstance(value, dict):
+        raise BookError("invalid")
+    rows = {person(who): whole(n, 0, 1000) for who, n in list(value.items())[:20]}
+    return {who: n for who, n in rows.items() if who and n is not None}
+
+
 def people(value: Any) -> list[str]:
     rows = value if isinstance(value, list) else [value]
     return list(dict.fromkeys(who for x in rows[:20] if (who := person(x))))

@@ -14,6 +14,13 @@
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
 - 🏆 **Points and trophies.** Give a task points, and whoever does it earns both XP and points to spend. XP gives new levels and more than 900 trophies, each with its own picture.
 - 🛍️ **The shop.** Spend the points on something nice: more than 300 things on 11 shelves, such as food, free time, trips, family, children, couples and small boosts in the game. Change the prices and add your own. A purchase must be confirmed and can be undone for two minutes.
+- 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
+- 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
+- 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.
+- 📷 **Approve with a photo.** When someone else does your task, they take a photo of it. You get it on your phone and say yes or no, and only a yes gives them the points. A no opens the task again. Another adult can also answer, and you can turn off the photo or the approval under the gear.
+- ⚖️ **Different points.** The same task can give more points to the youngest than to the oldest.
+- 🧺 **Appliances speak up.** When the dishwasher, washing machine or dryer is done, the task of emptying it appears on the board by itself. It takes turns between those at home, and anyone who was out comes first next time. Works with appliances that have a sensor for what they're doing, e.g. from Home Connect, Miele, LG and Samsung, and with ordinary appliances that [WattMate](https://github.com/Sipper2901/WattMate) follows with a meter.
+- 📱 **A phone for each person.** New tasks, and tasks waiting for an answer, go to the right person's phone. If the answer is still missing the next day, there's a reminder. PostMate finds the phone itself, or you choose it under the gear.
 - ↩️ **Return deadlines.** Enter the last day to send something back, and you are told in time.
 - 🎂 **Birthdays.** Get told well ahead. MenuMate can suggest a cake, and BarMate drinks.
 - 📦 **Parcels without other integrations.** Enter the number, and PostMate follows the parcel itself at PostNord, GLS, Danske Fragtmænd and Budbee.
