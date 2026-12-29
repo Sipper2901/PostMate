@@ -30,7 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from . import hub
 from .book import Book, BookError
-from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
+from .const import BACKUP, DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import PostMate, PostMateEntry
 from .message import read
 
@@ -296,7 +296,6 @@ async def ws_do(
 
 # ---- backup ----
 
-BACKUP = 1  # udgaven af filens indhold
 MAX_BACKUP = 10 * 1024 * 1024
 
 
@@ -427,7 +426,7 @@ def _register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required("text"): cv.string,
                 vol.Optional("until"): cv.date,
-                vol.Optional("who"): cv.entity_ids,
+                vol.Optional("who"): vol.All(vol.Any(str, [str]), cv.entity_ids),
                 vol.Optional("ask"): cv.boolean,
                 vol.Optional("choices"): vol.All(cv.ensure_list, [cv.string]),
             }
@@ -441,7 +440,7 @@ def _register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required("text"): cv.string,
                 vol.Optional("note"): cv.string,
-                vol.Optional("who"): cv.entity_ids,
+                vol.Optional("who"): vol.All(vol.Any(str, [str]), cv.entity_ids),
                 vol.Optional("day"): cv.date,
                 vol.Optional("every"): vol.In(["day", "week", "weeks", "month"]),
                 vol.Optional("turn"): cv.boolean,

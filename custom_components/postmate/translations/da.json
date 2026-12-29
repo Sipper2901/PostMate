@@ -202,5 +202,15 @@
         "month": "Hver måned"
       }
     }
+  },
+  "issues": {
+    "phone": {
+      "title": "PostMate kan ikke sende til {phone}",
+      "description": "Telefonen \"{phone}\" er valgt i PostMate, men den findes ikke i Home Assistant mere, så dens beskeder bliver ikke sendt. Åbn appen Home Assistant på telefonen, eller vælg en anden telefon i PostMates indstillinger."
+    },
+    "bins": {
+      "title": "PostMate kan ikke hente tømmedagene",
+      "description": "Renovationens side har ikke svaret i et døgn, så PostMate viser de dage, der blev hentet sidst. Det går som regel over af sig selv. Bliver det ved, så vælg adressen igen i PostMate."
+    }
   }
 }

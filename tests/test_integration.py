@@ -1,6 +1,9 @@
 """PostMate i Home Assistant."""
 
+import json
+
 import pytest
+import voluptuous as vol
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -308,3 +311,38 @@ async def test_et_navn_der_er_et_tal(hass, entry, hass_ws_client) -> None:
     answer = await ask(await hass_ws_client(hass), "suggest")
     assert {"2", "Skrald"} <= {r["name"] for r in answer["result"]["calendars"]}
     assert entry.runtime_data.name("person.a") == "3"
+
+
+async def test_med_i_den_samlede_backup(hass, entry, tmp_path) -> None:
+    """Gennem ✨-menuen: lav filen, ødelæg alt, og hent det ind igen."""
+    hass.config.language = "da"
+    mate, menu = entry.runtime_data, hass.data["mates_hub"]
+    mate.book.add_note("Hej")
+    before = json.loads(json.dumps(mate.book.dump()))
+    assert (await menu.backup())["apps"] == ["PostMate"]
+    mate.book.notes = {}
+    mate.book.away = {"back": "2026-12-31"}  # rejsen er begyndt siden
+    seen = await menu.look(menu.made[0])
+    assert seen["apps"][0]["state"] == "ok" and "1 sedler" in seen["apps"][0]["text"]
+    assert len(await menu.restore(["postmate"], True)) == 2
+    now = json.loads(json.dumps(mate.book.dump()))
+    assert now.pop("away") and before.pop("away") is None
+    assert now["settings"].pop("ready") and not before["settings"].pop("ready")  # er hentet nu
+    assert now == before
+
+
+async def test_det_der_er_galt_staar_under_reparationer(hass, entry) -> None:
+    mate = entry.runtime_data
+    assert mate.problems() == {}
+    mate.book.settings["phones"] = ["mobile_app_væk"]
+    mate._bins_late = True
+    assert set(mate.problems()) == {"phone:mobile_app_væk", "bins"}
+
+
+async def test_et_tal_som_person_bliver_afvist(hass, entry) -> None:
+    for service in ("add_note", "add_task"):
+        for bad in (1, 0.5, True, [3]):
+            with pytest.raises(vol.Invalid):
+                await hass.services.async_call(
+                    "postmate", service, {"text": "Hej", "who": bad}, blocking=True
+                )

@@ -7,6 +7,7 @@ import logging
 import random
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -22,10 +23,11 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.util.location import distance
 
-from . import carriers, hub, mates, post, sources, waste
+from . import carriers, copies, hub, mates, post, problems, sources, waste
 from .book import Book, BookError, barcode
 from .const import (
     ANSWER,
+    BACKUP,
     DOMAIN,
     OUT,
     PANEL_URL,
@@ -45,6 +47,10 @@ URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
 NEAR = 400  # meter fra pakkeshoppen
 NIGHT = range(6)  # timer, hvor der ikke bliver spurgt
 SAY = {
+    "backup": (
+        "{parcels} pakker, {tasks} opgaver og {notes} sedler",
+        "{parcels} parcels, {tasks} tasks and {notes} notes",
+    ),
     "waste": ("Stil ud i aften: {what}", "Put out tonight: {what}"),
     "waste_text": ("Den bliver tømt i morgen.", "It is collected tomorrow."),
     "out": ("Stillet ud", "Put out"),
@@ -222,8 +228,16 @@ class PostMate:
         self.entry.async_on_unload(self._forget_mates)
         self.speak.listen()
         self.entry.async_on_unload(self.speak.stop)
+        problems.Problems(self.hass, self.entry, self.problems)
         # Kalendere kan være langsomme og må ikke forsinke starten
         self.entry.async_create_background_task(self.hass, self._start(), "postmate fetch")
+
+    def problems(self) -> problems.Found:
+        """Det, der er galt lige nu, til Reparationer."""
+        out = problems.phones(self.hass, self.book.settings["phones"])
+        if self._bins_late:
+            out["bins"] = (problems.DAY, {})
+        return out
 
     async def _start(self) -> None:
         await self.fetch()
@@ -278,6 +292,9 @@ class PostMate:
                 use_setup=self.use_setup,
                 trip=self.trip,
                 party=self.party,
+                backup=self.save_backup,
+                look_backup=self.look_backup,
+                use_backup=self.use_backup,
             )
         )
 
@@ -1326,11 +1343,34 @@ class PostMate:
         self.entry.async_create_background_task(self.hass, self.follow(), "postmate follow")
         return {"id": key, "refused": refused}
 
+    async def save_backup(self) -> Path:
+        """Til den samlede backup af alle Mate-apps."""
+        return await copies.save(self.hass, DOMAIN, BACKUP, self.book.dump())
+
+    async def _open_backup(self, path: Path) -> Book:
+        data = await copies.load(self.hass, path, DOMAIN, BACKUP)
+        try:
+            return Book.restore(data, self.today)
+        except BookError as err:
+            raise copies.CopyError(str(err)) from err
+
+    async def look_backup(self, path: Path) -> str:
+        book = await self._open_backup(path)
+        return self.say(
+            "backup", parcels=len(book.parcels), tasks=len(book.tasks), notes=len(book.notes)
+        )
+
+    async def use_backup(self, path: Path) -> bool:
+        self.seen = await self._open_backup(path)
+        await self.use_import(True)
+        return True
+
     async def use_import(self, replace: bool) -> None:
         """Hent den backup, der lige er set."""
         if self.seen is None:
             raise BookError("gone")
         if replace:
+            self.seen.away = self.book.away  # rejsen er nu og ikke dengang
             self.book = self.seen
         else:
             self.book.add_missing(self.seen)
