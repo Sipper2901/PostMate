@@ -115,6 +115,9 @@
     },
     "buyer": {
       "message": "Choose someone who collects points"
+    },
+    "admin": {
+      "message": "Only an administrator can change this"
     }
   },
   "services": {

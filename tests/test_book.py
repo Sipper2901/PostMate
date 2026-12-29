@@ -169,7 +169,7 @@ def test_affald_og_personer() -> None:
     book = Book()
     book.set_settings(
         {
-            "address": {"town": "Aarhus", "id": "7", "name": "Testvej 1"},
+            "addresses": [{"town": "Aarhus", "id": "7", "name": "Testvej 1"}],
             "plans": [{"name": "Rest", "start": "2027-01-01", "weeks": "2"}],
             "mails": [{"id": "abc", "who": "person.anna"}],
             "people": [{"id": "person.anna", "phone": "mobile_app_a"}, {"id": "x", "phone": "y"}],
@@ -177,7 +177,7 @@ def test_affald_og_personer() -> None:
     )
     assert book.settings["plans"][0]["weeks"] == 2 and len(book.settings["people"]) == 1
     for bad, code in (
-        ({"address": {"town": "Atlantis", "id": "1", "name": ""}}, "address"),
+        ({"addresses": [{"town": "Atlantis", "id": "1", "name": ""}]}, "address"),
         ({"plans": [{"name": "", "start": "2027-01-01", "weeks": 1}]}, "plan"),
         ({"plans": [{"name": "x", "start": "", "weeks": 1}]}, "date"),
         ({"mails": 3}, "invalid"),

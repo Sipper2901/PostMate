@@ -53,7 +53,7 @@ export const withTogether = (Base) => class extends Base {
   // --- ønsker ---
 
   wishCard() {
-    const rows = this.data.wishes.map((w) => `<div class="post"><span>${esc(w.icon)} ${esc(w.name)}<br><small>${esc(this.who(w.who) || "")}</small></span>${this.grown ? `<button class="btn go" data-act="wish-yes" data-id="${esc(w.id)}">${this.t("setPrice")}</button>` : ""}${this.grown || w.who === this.me() ? `<button class="btn" data-act="remove_wish" data-id="${esc(w.id)}" aria-label="${this.t("removeWish", { name: w.name })}">✕</button>` : ""}</div>`);
+    const rows = this.data.wishes.map((w) => `<div class="post"><span>${esc(w.icon)} ${esc(w.name)}<br><small>${esc(this.who(w.who) || "")}</small></span>${this.pays ? `<button class="btn go" data-act="wish-yes" data-id="${esc(w.id)}">${this.t("setPrice")}</button>` : ""}${this.grown || w.who === this.me() ? `<button class="btn" data-act="remove_wish" data-id="${esc(w.id)}" aria-label="${this.t("removeWish", { name: w.name })}">✕</button>` : ""}</div>`);
     return `<section class="card"><h2><span>🌠 ${this.t("wishes")}</span><button data-act="wish" aria-label="${this.t("addWish")}">＋</button></h2>${rows.join("") || `<p class="sub">${this.t("noWishes")}</p>`}<div class="acts"><button class="btn" data-act="wish">＋ ${this.t("addWish")}</button></div></section>`;
   }
 
@@ -69,8 +69,8 @@ export const withTogether = (Base) => class extends Base {
   // --- opgavepakker ---
 
   showPacks() {
-    this.open(`${this.head(`📋 ${this.t("packs")}`)}<p class="sub">${this.t("packsHint")}</p>${this.data.packs.map((p) => `<div class="post"><span>${esc(p.icon)} <b>${esc(p.name)}</b><br><small>${esc(p.rows.map((r) => r.text).join(" · "))}</small></span><button class="btn go" data-act="use-pack" data-id="${esc(p.id)}">${this.t("usePack")}</button><button class="btn" data-act="pack" data-id="${esc(p.id)}" aria-label="${this.t("editItem", { name: p.name })}">✏️</button></div>`).join("") || `<p class="sub">${this.t("noPacks")}</p>`}
-      <div class="acts"><button class="btn" data-act="pack">＋ ${this.t("addPack")}</button><button class="btn" data-act="close">${this.t("close")}</button></div>`);
+    this.open(`${this.head(`📋 ${this.t("packs")}`)}<p class="sub">${this.t("packsHint")}</p>${this.data.packs.map((p) => `<div class="post"><span>${esc(p.icon)} <b>${esc(p.name)}</b><br><small>${esc(p.rows.map((r) => r.text).join(" · "))}</small></span><button class="btn go" data-act="use-pack" data-id="${esc(p.id)}">${this.t("usePack")}</button>${this.pays ? `<button class="btn" data-act="pack" data-id="${esc(p.id)}" aria-label="${this.t("editItem", { name: p.name })}">✏️</button>` : ""}</div>`).join("") || `<p class="sub">${this.t("noPacks")}</p>`}
+      <div class="acts">${this.pays ? `<button class="btn" data-act="pack">＋ ${this.t("addPack")}</button>` : ""}<button class="btn" data-act="close">${this.t("close")}</button></div>`);
   }
 
   packForm(id) {

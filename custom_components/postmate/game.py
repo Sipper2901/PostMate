@@ -1,8 +1,9 @@
 """XP, niveauer, trofæer og pointbutikken.
 
 Alt ligger på én konto (stars): {id, who, stars (point, minus når de bruges), xp, text, day, task,
-wait, tags, item, open, owner, photo}. wait: nogen skal sige ja først, og owner er den, der lavede
-opgaven, når det er en anden. photo: billedet af det. open: købt, men ikke fået endnu.
+wait, tags, item, open, owner, photo, to}. wait: nogen skal sige ja først, og owner er den, der
+lavede opgaven, når det er en anden. photo: billedet af det. open: købt, men ikke fået endnu, og to
+er dem, der skal give det. Er to tom, er det de voksne.
 XP kan ikke bruges, kun samles, så et køb gør aldrig ens niveau lavere. Det, der tæller med i
 trofæerne, står i tally, for de ældste linjer på kontoen bliver lagt sammen.
 """
@@ -16,7 +17,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
-from .fields import BookError, day, new_id, person, text, whole
+from .fields import BookError, day, new_id, people, person, text, whole
 from .goods import EFFECTS, GOODS, POWERS, SHELVES
 from .together import MAX_PACKS, MAX_WISHES, Together
 from .trophies import DATES, DAYS, KINDS, TROPHIES, chores, when
@@ -79,13 +80,15 @@ class Game(Together):
         self.won: dict[str, dict[str, str]] = data.get("won") or {}
         self.boost: dict[str, str] = data.get("boost") or {}  # {person: dagen med dobbelt XP}
         self.goal_met: str = data.get("goal_met") or ""  # ugen, hvor det fælles mål blev nået
+        for item in (self.shop or {}).values():
+            item.setdefault("to", [])
         old = "tally" not in data
         self.tally: dict[str, dict[str, Any]] = {
             who: {**empty(), **row} for who, row in (data.get("tally") or {}).items()
         }
         for row in self.stars:  # fra dengang, det kun var stjerner til børn
             for name, value in (("xp", 0), ("tags", []), ("item", ""), ("open", False),
-                                ("owner", ""), ("photo", "")):  # fmt: skip
+                                ("owner", ""), ("photo", ""), ("to", [])):  # fmt: skip
                 row.setdefault(name, deepcopy(value))
             if old and row["stars"] > 0:
                 row["xp"] = min(MAX_XP, row["stars"] * OLD_STAR) if row["text"] else 0
@@ -218,7 +221,7 @@ class Game(Together):
         row = {
             "id": new_id(), "who": who, "stars": stars, "xp": xp, "text": text(words, 200),
             "day": today.isoformat(), "task": "", "wait": False, "tags": [], "item": "",
-            "open": False, "owner": "", "photo": "", **more,
+            "open": False, "owner": "", "photo": "", "to": [], **more,
         }  # fmt: skip
         self.stars.append(row)
         if len(self.stars) > MAX_STARS:
@@ -278,7 +281,8 @@ class Game(Together):
             if row not in keep:
                 sums[row["who"]] = sums.get(row["who"], 0) + row["stars"]
         first = {"text": "", "day": old[-1]["day"], "task": "", "wait": False, "xp": 0,
-                 "tags": [], "item": "", "open": False, "owner": "", "photo": ""}  # fmt: skip
+                 "tags": [], "item": "", "open": False, "owner": "", "photo": "",
+                 "to": []}  # fmt: skip
         self.stars = [
             *({"id": new_id(), "who": w, "stars": n, **deepcopy(first)} for w, n in sums.items()),
             *keep,
@@ -344,10 +348,12 @@ class Game(Together):
 
     @staticmethod
     def _item(
-        icon: str, name: str, price: int, on: bool, shelf: str, effect: str = ""
-    ) -> dict[str, Any]:
+        icon: str, name: str, price: int, on: bool, shelf: str, effect: str = "",
+        to: list[str] | None = None,
+    ) -> dict[str, Any]:  # fmt: skip
         return {
             "icon": icon, "name": name, "price": price, "on": on, "shelf": shelf, "effect": effect,
+            "to": to or [],
         }  # fmt: skip
 
     def stock(self, language: int) -> bool:
@@ -384,7 +390,8 @@ class Game(Together):
         icon = text(raw.get("icon"), 8) or "🎁"
         # En superkraft bliver ved med at være den samme, selv om navn og pris er rettet
         effect = shop[key]["effect"] if key in shop else ""
-        shop[key] = self._item(icon, name, price, raw.get("on") is not False, shelf, effect)
+        to = people(raw.get("to") or [])  # dem, der plejer at give den
+        shop[key] = self._item(icon, name, price, raw.get("on") is not False, shelf, effect, to)
         self.wishes.pop(str(raw.get("wish") or ""), None)  # ønsket er gået i opfyldelse
         return key
 
@@ -393,8 +400,29 @@ class Game(Together):
         if not self.shop or self.shop.pop(key, None) is None:
             raise BookError("gone")
 
-    def buy(self, key: Any, who: Any, by: str, today: date) -> dict[str, Any]:
-        """Køb noget for sine point. Et barn kan kun købe til sig selv."""
+    def _givers(self, to: Any, who: str, item: Any) -> list[str]:
+        """Dem, der skal give det købte. Aldrig køberen selv, og kærestehylden er ikke for børn."""
+        couple = ((self.shop or {}).get(item) or {}).get("shelf") == "couple"
+        but = {who, *(self.settings["kids"] if couple else ())}
+        return [w for w in people(to or []) if w not in but]
+
+    def set_givers(self, key: Any, to: Any, by: str) -> dict[str, Any]:
+        """Giv opgaven videre. Det kan køberen, den, der har den, og de voksne."""
+        row = self.bought(key)
+        if by != row["who"] and by not in row["to"]:
+            self.grown(by)
+        row["to"] = self._givers(to, row["who"], row["item"])
+        return row
+
+    def bought(self, key: Any) -> dict[str, Any]:
+        row = next((r for r in self.stars if r["id"] == key and r["open"]), None)
+        if row is None:
+            raise BookError("gone")
+        return row
+
+    def buy(self, key: Any, who: Any, by: str, today: date, to: Any = None) -> dict[str, Any]:
+        """Køb noget for sine point. Et barn kan kun købe til sig selv. Uden to er det dem, der
+        plejer at give den."""
         item = (self.shop or {}).get(key)
         if item is None or not item["on"]:
             raise BookError("gone")
@@ -424,7 +452,8 @@ class Game(Together):
         elif lost:
             self._tally(who)["days"][lost] = 0
         now = effect in ("double", "freeze")  # virker med det samme, så ingen skal give det
-        row = self._row(who, -item["price"], 0, name, today, item=key, open=not now)
+        givers = [] if now else self._givers(item["to"] if to is None else to, who, key)
+        row = self._row(who, -item["price"], 0, name, today, item=key, open=not now, to=givers)
         self._tally(who)["spent"] += item["price"]
         self._tally(who)["bought"] += 1
         return row
@@ -446,10 +475,9 @@ class Game(Together):
 
     def serve(self, key: Any, ok: bool, by: str) -> dict[str, Any]:
         """Købet er givet, eller det blev ikke til noget, og pointene går tilbage."""
-        self.grown(by)
-        row = next((r for r in self.stars if r["id"] == key and r["open"]), None)
-        if row is None:
-            raise BookError("gone")
+        row = self.bought(key)
+        if not ok or by not in row["to"]:  # et barn, der har fået opgaven, kan godt give det
+            self.grown(by)
         if ok:
             row["open"] = False
             return row
@@ -490,6 +518,7 @@ class Game(Together):
                     "tags": [t for t in TAGS if t in row["tags"]], "item": text(row["item"], 12),
                     "open": bool(row["open"]), "owner": person(row["owner"]),
                     "photo": row["photo"] if PHOTO.fullmatch(str(row["photo"])) else "",
+                    "to": people(row["to"]),
                 }
             )  # fmt: skip
         for who, tally in raw.tally.items():

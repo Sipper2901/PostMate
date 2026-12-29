@@ -115,6 +115,9 @@
     },
     "buyer": {
       "message": "Vælg en, der samler point"
+    },
+    "admin": {
+      "message": "Kun en administrator kan ændre det"
     }
   },
   "services": {
