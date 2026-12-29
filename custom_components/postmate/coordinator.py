@@ -388,7 +388,7 @@ class PostMate:
 
         def name(entity: str) -> str:
             state = self.hass.states.get(entity)
-            return state.name if state else entity
+            return str(state.name) if state else entity
 
         def add(key: str, icon: str, text: str, ids: Any, done: bool) -> None:
             if ids or done:
@@ -517,7 +517,7 @@ class PostMate:
         if not self.book.settings["dinner"]:
             return []
         rows = mates.ask(self.hass, "dinner", DOMAIN).get("menumate", [])
-        here = {s.entity_id: s.name for s in self.hass.states.async_all("person")}
+        here = {s.entity_id: str(s.name) for s in self.hass.states.async_all("person")}
         return [
             {
                 **row,
@@ -781,7 +781,7 @@ class PostMate:
                 for row in sources.spread(event, today, last, self.zone):
                     if row["day"] in emptied and sources.is_waste_event(row["title"]):
                         continue
-                    name = state.name if state else calendar["id"]
+                    name = str(state.name) if state else calendar["id"]
                     rows.append({**row, "calendar": name, "color": calendar["color"]})
         # Den samme aftale kan ligge i flere kalendere
         unique = {(r["day"], r["from"], r["title"].casefold()): r for r in reversed(rows)}
@@ -834,8 +834,8 @@ class PostMate:
             platform = entry.platform if entry else ""
             if platform == DOMAIN:
                 continue  # vores egne sensorer er lavet af tømmedagene
-            row = {"id": state.entity_id, "name": state.name}
-            alike = sources.looks_like_waste(state.entity_id, state.name, platform)
+            row = {"id": state.entity_id, "name": str(state.name)}
+            alike = sources.looks_like_waste(row["id"], row["name"], platform)
             if state.domain == "calendar":
                 calendars.append({**row, "waste": alike})
             elif (
@@ -1072,7 +1072,7 @@ class PostMate:
 
     def name(self, who: str) -> str:
         state = self.hass.states.get(who) if who else None
-        return state.name if state else ""
+        return str(state.name) if state else ""
 
     def turn(self, task: Mapping[str, Any]) -> list[str]:
         """Dem, der skal gøre det nu. Går den på skift, er det kun den første."""

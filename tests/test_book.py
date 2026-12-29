@@ -142,6 +142,7 @@ def test_backup() -> None:
         lambda d: d["parcels"].update(x=copy.parcels[key]),
         lambda d: d["parcels"][key].update(day="x"),
         lambda d: d["settings"].update(days=99),
+        lambda d: d["settings"].update(days=float("inf")),
         lambda d: d.update(out=[3]),
     ):
         data = Book(copy.dump()).dump()

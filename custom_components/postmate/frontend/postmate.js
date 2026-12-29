@@ -444,7 +444,7 @@ class Base extends HTMLElement {
 
   /** Navnet på den, pakken er til. */
   who(id) {
-    return id ? ((this._hass.states[id] || {}).attributes || {}).friendly_name || "" : "";
+    return id ? String(((this._hass.states[id] || {}).attributes || {}).friendly_name || "") : "";
   }
 
   title(p) {
@@ -506,7 +506,7 @@ class Base extends HTMLElement {
   /** "Anna" i MenuMate er "Anna Jensen" i Home Assistant. Serveren regner på samme måde. */
   sameName(name, person) {
     const state = this._hass.states[person];
-    const [a, b] = [name, (state && state.attributes.friendly_name) || ""].map((x) => x.toLowerCase().split(/\s+/).filter(Boolean));
+    const [a, b] = [name, (state && state.attributes.friendly_name) || ""].map((x) => String(x).toLowerCase().split(/\s+/).filter(Boolean));
     return a.length > 0 && b.length > 0 && (a.join(" ") === b.join(" ") || (a[0] === b[0] && (a.length === 1 || b.length === 1)));
   }
 
@@ -580,7 +580,7 @@ class Base extends HTMLElement {
   }
 
   people() {
-    return Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("person.")).map((s) => [s.entity_id, s.attributes.friendly_name || s.entity_id]).sort((a, b) => a[1].localeCompare(b[1]));
+    return Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("person.")).map((s) => [s.entity_id, String(s.attributes.friendly_name || s.entity_id)]).sort((a, b) => a[1].localeCompare(b[1]));
   }
 
   /** Den person i huset, der er logget ind her. */
