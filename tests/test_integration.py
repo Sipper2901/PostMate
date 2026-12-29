@@ -298,3 +298,13 @@ async def test_finder_selv_skraldespandene(hass, entry, hass_ws_client) -> None:
     auto = (await ask(ws, "suggest"))["result"]["auto"]
     assert auto["ids"] == ["sensor.affald_restaffald", "sensor.affald_glas"]
     assert auto["days"] == [["2027-01-05", "Restaffald"], ["2027-01-12", "Glas"]]
+
+
+async def test_et_navn_der_er_et_tal(hass, entry, hass_ws_client) -> None:
+    """Et script kan give en enhed et tal som navn. Det må ikke vælte listerne."""
+    hass.states.async_set("calendar.a", "off", {"friendly_name": 2})
+    hass.states.async_set("calendar.b", "off", {"friendly_name": "Skrald"})
+    hass.states.async_set("person.a", "home", {"friendly_name": 3})
+    answer = await ask(await hass_ws_client(hass), "suggest")
+    assert {"2", "Skrald"} <= {r["name"] for r in answer["result"]["calendars"]}
+    assert entry.runtime_data.name("person.a") == "3"

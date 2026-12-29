@@ -61,7 +61,7 @@ def _whole(value: Any, low: int, top: int) -> int | None:
         return None
     try:
         number = int(value)
-    except (TypeError, ValueError) as err:
+    except (OverflowError, TypeError, ValueError) as err:
         raise BookError("number") from err
     if not low <= number <= top:
         raise BookError("number")
