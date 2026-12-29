@@ -13,6 +13,10 @@
 - 🗑️ **Stil ud i aften.** Dagen før tømning står det øverst, hvilke spande der skal ud. Tryk *Sat ud*, så ved alle i huset det.
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
 - 📦 **Pakker uden andre integrationer.** Skriv nummeret, så følger PostMate selv pakken hos PostNord, GLS, Danske Fragtmænd og Budbee.
+- ⏰ **Ingen pakker retur.** Få besked to dage før og på den sidste dag, en pakke kan hentes. Kender ingen fristen, kommer beskeden efter fem dage.
+- 📍 **Tæt på pakkeshoppen.** Vælg en zone, så får du besked om pakken, når du kommer forbi.
+- ⭐ **Stjerner og lommepenge.** Giv en opgave stjerner. Børnene samler dem, og en voksen kan sige ja først og udbetale dem. Du bestemmer, hvad en stjerne er værd.
+- 🎙️ **Tal til Assist:** *Hvilken spand skal ud?*, *Er der pakker i dag?* eller *Skriv husk mælk på opslagstavlen*.
 - 📧 **Find pakker i mails.** Én mailkonto pr. person, så kommer pakkerne af sig selv, uanset fragtfirma.
 - 👥 **Flere personer.** Hver pakke har et navn, og kun den, den er til, får besked.
 - 📋 **Indsæt beskeden fra fragtfirmaet**, så finder PostMate firma, nummer, sted og kode.
@@ -48,6 +52,17 @@ Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Fur
 3. Sæt hak ved kontoen under tandhjulet i PostMate, og vælg, hvem den hører til.
 
 Kun mails, der nævner et fragtfirma, bliver læst. Links i mails bliver aldrig brugt, for de kan være falske.
+
+## ✨ Alle Mate-apps under ét
+
+Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
+
+- ☀️ **I dag.** Det vigtigste fra alle apps ét sted. Om aftenen viser den også, hvad der er åbent eller tændt, før I går i seng.
+- 📷 **Scan hvad som helst.** Tag et billede af en kvittering, en flaske, en rulle filament, en pakkebesked eller et typeskilt, så åbner den rigtige app med felterne udfyldt. Det kræver en AI, der kan se billeder. Billedet sendes kun til den, du har valgt i Home Assistant.
+- 🎉 **Gæster** og 🧳 **Vi rejser.** Ét tryk gør alle apps klar til gæsterne eller sætter hjemmet på pause, til I er hjemme igen.
+- 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
+- 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
+- 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 
 ## Sammen med de andre Mate-apps
 

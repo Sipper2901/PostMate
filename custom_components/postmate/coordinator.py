@@ -20,15 +20,29 @@ from homeassistant.helpers.event import async_call_later, async_track_time_chang
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
+from homeassistant.util.location import distance
 
-from . import carriers, mates, sources, waste
+from . import carriers, hub, mates, post, sources, waste
 from .book import Book, BookError, barcode
-from .const import ANSWER, DOMAIN, OUT, PANEL_URL, SIGNAL, STORAGE_KEY, STORAGE_VERSION, TASK_DONE
+from .const import (
+    ANSWER,
+    DOMAIN,
+    OUT,
+    PANEL_URL,
+    SIGNAL,
+    STAR_OK,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    TASK_DONE,
+)  # fmt: skip
 from .message import carrier_of, read_mail
+from .speak import Speak, listed
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
 GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for hurtigt
+URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
+NEAR = 400  # meter fra pakkeshoppen
 NIGHT = range(6)  # timer, hvor der ikke bliver spurgt
 SAY = {
     "waste": ("Stil ud i aften: {what}", "Put out tonight: {what}"),
@@ -66,11 +80,90 @@ SAY = {
     "dinner_pick": ("Vælg selv retten i PostMate.", "Pick the dish yourself in PostMate."),
     "tonight": ("i dag", "today"),
     "on_day": ("den {day}", "on {day}"),
+    "last_day": (
+        "{name} skal hentes i dag, ellers bliver den sendt retur",
+        "{name} must be collected today, or it is sent back",
+    ),
+    "two_days": ("{name} skal hentes inden {day}", "{name} must be collected by {day}"),
+    "lying": ("{name} venter stadig på at blive hentet", "{name} is still waiting to be collected"),
+    "last_today": ("Sidste dag i dag", "Last day today"),
+    "last_by": ("Senest {day}", "By {day}"),
+    "near": ("Du er tæt på pakkeshoppen", "You're near the parcel shop"),
+    "near_text": ("Hent {names}", "Collect {names}"),
+    "star_wait": ("{who} har lavet: {text}", "{who} did: {text}"),
+    "star_text": ("Giv {n} ⭐", "Give {n} ⭐"),
+    "star_ok": ("Godkend", "Approve"),
+    "away_waste": ("Bed en nabo stille ud: {what}", "Ask a neighbour to put out: {what}"),
+    "away_waste_day": (
+        "{day} bliver {what} tømt. Bed en nabo stille det ud.",
+        "{what} is collected {day}. Ask a neighbour to put it out.",
+    ),
+    "away_parcels": (
+        "{n} pakker er på vej eller venter: {names}. Bed en nabo hente dem.",
+        "{n} parcels are coming or waiting: {names}. Ask a neighbour to collect them.",
+    ),
+    "away_tasks": ("Husets opgaver er på pause", "Household tasks are paused"),
+    "home_tasks": ("Husets opgaver er i gang igen", "Household tasks are back on"),
+    "tidy1": ("Støvsug til gæsterne", "Vacuum for the guests"),
+    "tidy2": ("Gør toilettet rent", "Clean the toilet"),
+    "tidy3": ("Tøm skraldespanden i køkkenet", "Empty the kitchen bin"),
+    "tidy4": ("Dæk bord til {n}", "Set the table for {n}"),
+    "tidied": ("{n} opgaver er lagt på tavlen", "{n} tasks added to the board"),
+    "use_waste": ("Husk skraldespandene med {names}", "Remember the bins with {names}"),
+    "use_calendars": ("Vis aftaler fra {names}", "Show events from {names}"),
+    "use_weather": ("Vis vejret fra {name}", "Show the weather from {name}"),
+    "v_waste": ("{day} bliver {what} tømt.", "{what} is collected {day}."),
+    "v_no_waste": ("Jeg kender ingen tømmedage.", "I don't know any collection days."),
+    "v_out": ("Godt. Så minder jeg dig ikke om det.", "Good. I won't remind you."),
+    "v_parcels": ("Der er ingen pakker på vej.", "There are no parcels on the way."),
+    "v_way": ("{names} er på vej", "On the way: {names}"),
+    "v_tasks": ("I dag: {names}.", "Today: {names}."),
+    "v_no_tasks": ("Der er ingen opgaver i dag.", "There are no tasks today."),
+    "v_no_task": ("Den opgave kan jeg ikke finde.", "I can't find that task."),
+    "v_did": ("Godt gået. {text} er lavet.", "Well done. {text} is done."),
+    "v_note": ("Det hænger på opslagstavlen.", "It's on the notice board."),
+    "v_no_note": ("Der er ikke plads på opslagstavlen.", "There is no room on the notice board."),
+    "v_star": ("{who} har 1 stjerne{money}.", "{who} has 1 star{money}."),
+    "v_stars": ("{who} har {n} stjerner{money}.", "{who} has {n} stars{money}."),
+    "v_no_kid": ("Det navn får ikke stjerner.", "That name doesn't collect stars."),
+    "worth": (", det er {cost}", ", worth {cost}"),
+    "tomorrow": ("i morgen", "tomorrow"),
     "nothing": ("Der er ikke noget i kalenderen.", "There is nothing in the calendar."),
+}
+
+SENTENCES = {
+    "waste": [
+        "hvilken (spand|skraldespand) skal ud [i aften|i dag|i morgen]",
+        "hvilke (spande|skraldespande) skal ud [i aften|i dag|i morgen]",
+        "hvornår bliver (skraldet|affaldet|skraldespanden) (hentet|tømt)",
+        "(which|what) (bin|bins) (goes|go) out [tonight|today|tomorrow]",
+        "when is the (trash|garbage|rubbish|bin) collected",
+    ],
+    "out": [
+        "(spanden|skraldespanden|spandene|skraldespandene) er (ude|stillet ud|sat ud)",
+        "the (bin is|bins are|trash is) out",
+    ],
+    "parcels": [
+        "er der [nogen|nogle] pakker [i dag|på vej]",
+        "hvor er (min pakke|mine pakker|pakken)",
+        "are there any parcels [today]",
+        "where (is|are) my (parcel|parcels|package|packages)",
+    ],
+    "tasks": [
+        "hvilke opgaver (er der|har vi|har jeg) [i dag]",
+        "(what are|what're) the (tasks|chores) [today|for today]",
+    ],
+    "done": ["opgaven {task} er (lavet|færdig|klaret)", "the (task|chore) {task} is done"],
+    "note": [
+        "(skriv|sæt) {text} på (opslagstavlen|tavlen)",
+        "(put|write) {text} on the (notice board|board)",
+    ],
+    "stars": ["hvor mange stjerner har {who}", "how many stars does {who} have"],
 }
 
 # En leveret pakke kan være noget til en af de andre apps
 UNPACK = {"printmate": "filament", "barmate": "bottle", "fixmate": "new"}
+COLORS = ("#4a7fb5", "#c0563f", "#5d8a4e", "#a06cb0", "#c8963e", "#3f8f8a")
 LEVELS = {"now": 0, "today": 1, "running": 2, "info": 3}
 
 type PostMateEntry = ConfigEntry[PostMate]
@@ -107,6 +200,11 @@ class PostMate:
         self._bins_late = False
         self._http: Any = None
         self._soon: CALLBACK_TYPE | None = None
+        self._near: set[tuple[str, str]] = set()  # (person, zone), når de er ved pakkeshoppen
+        self._told: dict[str, str] = {}  # person -> den dag, de sidst fik besked ved shoppen
+        self.speak = Speak(
+            hass, "PostMate", SENTENCES, self.spoken, lambda: self.book.settings["voice"]
+        )
         self._cooking: dict[str, str] = {}  # dag -> "busy" eller "failed", når retten skiftes
 
     async def load(self) -> None:
@@ -122,6 +220,8 @@ class PostMate:
         for signal in (mates.APPS, mates.NEWS):
             self.entry.async_on_unload(async_dispatcher_connect(self.hass, signal, self._mates))
         self.entry.async_on_unload(self._forget_mates)
+        self.speak.listen()
+        self.entry.async_on_unload(self.speak.stop)
         # Kalendere kan være langsomme og må ikke forsinke starten
         self.entry.async_create_background_task(self.hass, self._start(), "postmate fetch")
 
@@ -154,6 +254,7 @@ class PostMate:
 
     async def changed(self) -> None:
         """Gem, og fortæl det til skærme og enheder."""
+        self.speak.listen()
         await self.store.async_save(self.book.dump())
         self.tell()
 
@@ -167,7 +268,17 @@ class PostMate:
     @callback
     def join(self) -> None:
         self.entry.async_on_unload(
-            mates.join(self.hass, DOMAIN, "PostMate", f"/{PANEL_URL}", today=self.for_today)
+            mates.join(
+                self.hass,
+                DOMAIN,
+                "PostMate",
+                f"/{PANEL_URL}",
+                today=self.for_today,
+                setup=self.setup,
+                use_setup=self.use_setup,
+                trip=self.trip,
+                party=self.party,
+            )
         )
 
     @callback
@@ -202,12 +313,170 @@ class PostMate:
             if icon := icons.get(row["status"]):
                 name = row["name"] or row["carrier"] or self.say("parcel")
                 text = self.say(row["status"], name=name)
-                rows.append({"id": row["id"], "icon": icon, "text": text})
+                left = row["until"] or "9999"
+                note = self.say("last_today") if left <= self.today.isoformat() else ""
+                if not note and left <= tomorrow:
+                    note = self.say("last_by", day=self.day_name(left))
+                note = note if row["status"] == "at_pickup_point" else ""
+                rows.append({"id": row["id"], "icon": icon, "text": text, "note": note})
         rows += [
             {"id": task["id"], "icon": "☑️", "text": task["text"], "note": self.names(task)}
             for task in self.due()[:10]
         ]
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
+
+    def day_name(self, day: str) -> str:
+        """ "i dag", "i morgen" eller "den 3/1" """
+        if day == self.today.isoformat():
+            return self.say("tonight")
+        if day == (self.today + timedelta(days=1)).isoformat():
+            return self.say("tomorrow")
+        return self.say("on_day", day=f"{int(day[8:])}/{int(day[5:7])}")
+
+    @property
+    def danish(self) -> bool:
+        return (self.hass.config.language or "en").startswith("da")
+
+    # --- rejse og gæster -------------------------------------------------------------------
+
+    def _name(self, parcel: Mapping[str, Any]) -> str:
+        return parcel["name"] or parcel["carrier"] or self.say("parcel")
+
+    async def trip(self, on: bool, back: date | None = None) -> list[str]:
+        """Sig, hvad en nabo skal hjælpe med, og lad opgaverne vente."""
+        tasks = self.book.settings["tasks"]
+        if not on:
+            self.book.away = None
+            await self.changed()
+            return [self.say("home_tasks")] if tasks and self.book.tasks else []
+        self.book.away = {"back": back.isoformat() if back else None}
+        await self.changed()
+        lines = []
+        end = back.isoformat() if back else (self.today + timedelta(days=14)).isoformat()
+        for row in self.waste():
+            if self.today.isoformat() < row["day"] <= end:
+                what = listed(row["what"], self.danish)
+                line = self.say("away_waste_day", day=self.day_name(row["day"]), what=what)
+                lines.append(line[:1].upper() + line[1:])
+        names = [self._name(p) for p in self.parcels() if p["status"] != "delivered"]
+        if names:
+            text = listed(names[:8], self.danish)
+            lines.append(self.say("away_parcels", n=len(names), names=text))
+        return lines + ([self.say("away_tasks")] if tasks and self.book.tasks else [])
+
+    async def party(self, data: Mapping[str, Any]) -> list[str]:
+        """Læg det, der skal gøres, før gæsterne kommer, på tavlen."""
+        if not data.get("tidy") or not self.book.settings["tasks"]:
+            return []
+        count = int(data.get("adults") or 0) + int(data.get("children") or 0)
+        have = {t["text"] for t in self.book.tasks.values() if not t["done"]}
+        texts = [self.say(f"tidy{i}", n=count) for i in (1, 2, 3)]
+        if count:
+            texts.append(self.say("tidy4", n=count))
+        new = [t for t in texts if t not in have]
+        if not new:
+            return []
+        self.book.save_task({"text": "\n".join(new), "day": self.today.isoformat()}, "", self.today)
+        await self.changed()
+        return [self.say("tidied", n=len(new))]
+
+    # --- kom i gang ------------------------------------------------------------------------
+
+    def setup(self) -> list[dict[str, Any]]:
+        """Det, PostMate selv har fundet i Home Assistant."""
+        settings, found, rows = self.book.settings, self.suggest(), []
+
+        def name(entity: str) -> str:
+            state = self.hass.states.get(entity)
+            return state.name if state else entity
+
+        def add(key: str, icon: str, text: str, ids: Any, done: bool) -> None:
+            if ids or done:
+                rows.append({"id": key, "icon": icon, "text": text, "done": done, "value": ids})
+
+        bins = found["auto"]["ids"]
+        text = self.say("use_waste", names=listed([name(i) for i in bins], self.danish))
+        have = bool(settings["waste"] or settings["address"] or settings["plans"])
+        add("waste", "🗑️", text, bins, have)
+        cals = [c["id"] for c in found["calendars"] if not c["waste"]][:8]
+        text = self.say("use_calendars", names=listed([name(i) for i in cals], self.danish))
+        add("calendars", "📅", text, cals, bool(settings["calendars"]))
+        sky = sorted(s.entity_id for s in self.hass.states.async_all("weather"))
+        text = self.say("use_weather", name=name(sky[0])) if sky else ""
+        add("weather", "🌤️", text, sky[:1], bool(settings["weather"]))
+        return [*rows, *hub.setup_rows(self.hass, self.danish, {"phones": settings["phones"]})]
+
+    async def use_setup(self, ids: list[str]) -> None:
+        new: dict[str, Any] = {}
+        for row in self.setup():
+            if row["done"] or row["id"] not in ids:
+                continue
+            if row["id"] == "calendars":
+                new["calendars"] = [
+                    {"id": c, "color": COLORS[i % len(COLORS)]} for i, c in enumerate(row["value"])
+                ]
+            elif row["id"] == "weather":
+                new["weather"] = row["value"][0]
+            else:
+                new[row["id"]] = row["value"]
+        self.book.set_settings(new)
+        await self.changed()
+        await self.refresh()
+
+    # --- stemme ----------------------------------------------------------------------------
+
+    async def spoken(self, what: str, slots: dict[str, str]) -> str:
+        if what == "waste":
+            rows = [r for r in self.waste() if r["day"] > self.today.isoformat()]
+            if not rows:
+                return self.say("v_no_waste")
+            names = listed(rows[0]["what"], self.danish)
+            return self.say("v_waste", day=self.day_name(rows[0]["day"]), what=names)
+        if what == "out":
+            self.book.put_out((self.today + timedelta(days=1)).isoformat())
+            await self.changed()
+            return self.say("v_out")
+        if what == "parcels":
+            lines, way = [], []
+            for row in self.parcels():
+                if row["status"] in ("registered", "in_transit"):
+                    way.append(self._name(row))
+                elif row["status"] in SAY:
+                    lines.append(self.say(row["status"], name=self._name(row)))
+            if way:
+                lines.append(self.say("v_way", names=listed(way[:8], self.danish)))
+            return f"{'. '.join(lines[:8])}." if lines else self.say("v_parcels")
+        if what == "tasks":
+            names = [t["text"] for t in self.due()][:10]
+            if not names:
+                return self.say("v_no_tasks")
+            return self.say("v_tasks", names=listed(names, self.danish))
+        if what == "done":
+            wanted = slots.get("task", "").casefold()
+            rows = [t for t in self.book.all_tasks() if not t["done"]]
+            hits = [t for t in rows if wanted and wanted in t["text"].casefold()]
+            if not hits:
+                return self.say("v_no_task")
+            await self.move_task(hits[0]["id"], "done", "")
+            return self.say("v_did", text=hits[0]["text"])
+        if what == "note":
+            try:
+                text = slots.get("text", "")
+                await self.add_note({"text": text[:1].upper() + text[1:]}, "")
+            except BookError:
+                return self.say("v_no_note")
+            return self.say("v_note")
+        wanted = slots.get("who", "").casefold()
+        for kid in self.book.settings["kids"]:
+            if wanted and same_person(wanted, self.name(kid)):
+                stars, value = self.book.balance(kid), self.book.settings["star_value"]
+                cost = f"{stars * value:.2f} {self.hass.config.currency}"
+                if self.danish:
+                    cost = cost.replace(".", ",")
+                money = self.say("worth", cost=cost) if value else ""
+                key = "v_star" if stars == 1 else "v_stars"
+                return self.say(key, who=self.name(kid), n=stars, money=money)
+        return self.say("v_no_kid")
 
     def overview(self) -> list[dict[str, Any]]:
         """Det, de andre apps har til i dag, med det vigtigste først."""
@@ -519,7 +788,8 @@ class PostMate:
         return sorted(unique.values(), key=lambda r: (r["day"], r["from"], r["title"].casefold()))
 
     def public(self) -> dict[str, Any]:
-        weather = self.hass.states.get(self.book.settings["weather"] or "weather.-")
+        settings = self.book.settings
+        weather = self.hass.states.get(settings["weather"] or "weather.-")
         parcels = [
             {**p, "unpack": self.unpack(p)}
             if p["status"] == "delivered" and p["id"] not in self.book.placed
@@ -539,6 +809,10 @@ class PostMate:
             "notes": [{"id": k, **n} for k, n in self.book.notes.items()],
             "tasks": self.book.all_tasks(),
             "own_phones": self.own_phones(),
+            "stars": {k: self.book.balance(k) for k in settings["kids"]},
+            "star_rows": self.book.stars[-60:],
+            "away": self.book.away,
+            "currency": self.hass.config.currency,
             "weather": weather
             and {
                 "state": weather.state,
@@ -600,11 +874,16 @@ class PostMate:
     def _ours(self, data: EventStateChangedData) -> bool:
         """Kun pakker, affald og valgte kalendere. Alt andet i huset bliver sprunget over."""
         entity, new, settings = data["entity_id"], data["new_state"], self.book.settings
+        if entity.startswith("person."):
+            return bool(settings["shops"])
         if entity.startswith("sensor.") and new and "parcels" in new.attributes:
             return True
         return entity in settings["waste"] or any(entity == c["id"] for c in settings["calendars"])
 
     async def _moved(self, event: Event[EventStateChangedData]) -> None:
+        if event.data["entity_id"].startswith("person."):
+            await self._passing(event.data["entity_id"])
+            return
         if event.data["entity_id"].startswith("calendar."):
             await self._fetch_calendar(event.data["entity_id"])
         else:
@@ -624,12 +903,59 @@ class PostMate:
             await self.changed()
         if local.minute == 0:
             settings = self.book.settings
+            if local.hour == URGE_HOUR:
+                await self.urge()
             if local.hour == settings["waste_hour"]:
                 await self.remind_waste()
             if local.hour == settings["morning"]:
                 await self.good_morning()
             elif local.hour == settings["task_hour"]:
                 await self.remind_tasks()
+
+    async def _passing(self, who: str) -> None:
+        """Er man lige kommet tæt på pakkeshoppen, og ligger der noget, så sig det nu."""
+        person, here = self.hass.states.get(who), set()
+        for shop in self.book.settings["shops"]:
+            zone = self.hass.states.get(shop)
+            if person is None or zone is None:
+                continue
+            place = [s.attributes.get(k) for s in (person, zone) for k in ("latitude", "longitude")]
+            if person.state == zone.name:
+                here.add((who, shop))
+            elif None not in place:
+                away = distance(*place)
+                if away is not None and away <= max(NEAR, zone.attributes.get("radius") or 0):
+                    here.add((who, shop))
+        fresh = here - self._near
+        self._near = {x for x in self._near if x[0] != who} | here
+        today = self.today.isoformat()
+        if not fresh or self._told.get(who) == today or not self.book.settings["parcels"]:
+            return
+        names = [
+            self._name(p) for p in self.parcels()
+            if p["status"] == "at_pickup_point" and p["who"] in ("", who)
+        ]  # fmt: skip
+        if names and (phones := self._own_phones([who])):
+            self._told[who] = today
+            text = self.say("near_text", names=listed(names, self.danish))
+            await self._push(self.say("near"), text, "postmate-near", phones=phones, level="now")
+
+    async def urge(self) -> None:
+        """Sig til, før en pakke bliver sendt retur."""
+        if not self.book.settings["parcels"]:
+            return
+        for row in self.book.hurry(self.parcels(), self.today):
+            name, left = self._name(row), row["left"]
+            if left is None:
+                title = self.say("lying", name=name)
+            elif left == 0:
+                title = self.say("last_day", name=name)
+            else:
+                title = self.say("two_days", name=name, day=self.day_name(row["until"]))
+            text = " · ".join(x for x in (row["carrier"], row["place"]) if x) or "PostMate"
+            level = "now" if left == 0 else "normal"
+            phones = self.phones_of(row["who"])
+            await self._push(title, text, f"postmate-{row['id']}", phones=phones, level=level)
 
     async def check_parcels(self) -> None:
         rows = self.parcels()
@@ -700,7 +1026,8 @@ class PostMate:
         tomorrow = (self.today + timedelta(days=1)).isoformat()
         for row in self.waste():
             if row["day"] == tomorrow and tomorrow not in self.book.out:
-                title = self.say("waste", what=", ".join(row["what"]))
+                key = "away_waste" if self.book.away else "waste"
+                title = self.say(key, what=", ".join(row["what"]))
                 actions = [{"action": OUT + tomorrow, "title": self.say("out")}]
                 await self._push(title, self.say("waste_text"), "postmate-waste", actions)
 
@@ -806,9 +1133,13 @@ class PostMate:
             self._later(title, "\n".join(lines), f"postmate-{keys[0]}", actions, phones, keys[0])
 
     async def move_task(self, key: str, status: str, by: str) -> None:
+        had = {r["id"] for r in self.book.stars}
         if not self.book.move_task(key, status, by, self.today):
             return
         await self.changed()
+        for row in self.book.stars:
+            if row["wait"] and row["id"] not in had:
+                self._ask_star(row)
         task = self.book.tasks[key]
         if status == "done" and self.book.settings["tasks"] and task["by"] != by:
             title = self.say("task_done", text=task["text"])
@@ -817,6 +1148,16 @@ class PostMate:
             self._later(title, text, f"postmate-{key}", None, self._own_phones([task["by"]]), key)
         if status == "done" and task["turn"]:
             self._assigned([key], set(), by)
+
+    @callback
+    def _ask_star(self, row: Mapping[str, Any]) -> None:
+        """Bed de voksne om at sige ja til stjernerne."""
+        kids = self._own_phones(self.book.settings["kids"])
+        phones = [p for p in self.book.settings["phones"] if p not in kids]
+        title = self.say("star_wait", who=self.name(row["who"]) or "?", text=row["text"])
+        actions = [{"action": STAR_OK + row["id"], "title": self.say("star_ok")}]
+        text = self.say("star_text", n=row["stars"])
+        self._later(title, text, f"postmate-{row['id']}", actions, phones, row["task"])
 
     async def add_word(self, key: str, text: str, by: str) -> None:
         self.book.add_word(key, text, by, self.today)
@@ -914,7 +1255,7 @@ class PostMate:
             )
 
     async def remind_tasks(self) -> None:
-        if not self.book.settings["tasks"]:
+        if self.book.away or not self.book.settings["tasks"]:
             return
         rows: dict[str, list[str]] = {}
         for task in self.due():
@@ -945,6 +1286,14 @@ class PostMate:
             # To tryk på samme besked må ikke springe en gang over
             if task and (task["last"] or {}).get("day") != self.today.isoformat():
                 await self.move_task(key, "done", self.person(event.context.user_id))
+            return
+        if action.startswith(STAR_OK):
+            try:
+                key = action.removeprefix(STAR_OK)
+                self.book.approve(key, True, self.person(event.context.user_id))
+            except BookError:
+                return  # nogen har allerede svaret, eller det var barnet selv
+            await self.changed()
             return
         day = action.removeprefix(OUT)
         if day == action:
@@ -988,7 +1337,7 @@ class PostMate:
     # --- beskeder --------------------------------------------------------------------------
 
     async def test(self) -> int:
-        return await self._push("PostMate", "📬 ✓", "postmate-test")
+        return await self._push("PostMate", "📬 ✓", "postmate-test", level="now")
 
     async def _push(
         self,
@@ -998,6 +1347,7 @@ class PostMate:
         actions: list[dict[str, str]] | None = None,
         phones: list[str] | None = None,
         url: str = f"/{PANEL_URL}",
+        level: str = "normal",
     ) -> int:
         """Send til de valgte telefoner. Svarer med, hvor mange der fik den."""
         data: dict[str, Any] = {"tag": tag, "url": url, "clickAction": url}
@@ -1008,8 +1358,8 @@ class PostMate:
             if not self.hass.services.has_service("notify", phone):
                 continue
             try:
-                await self.hass.services.async_call(
-                    "notify", phone, {"title": title, "message": message, "data": data}, True
+                await post.send(
+                    self.hass, phone, {"title": title, "message": message, "data": data}, level
                 )
                 sent += 1
             except HomeAssistantError as err:
