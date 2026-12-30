@@ -19,7 +19,7 @@ def new_id() -> str:
 
 
 def text(value: Any, size: int = 80) -> str:
-    return " ".join(str(value or "").split())[:size]
+    return " ".join(str(value or "").split())[:size].strip()
 
 
 def day(value: Any) -> str | None:

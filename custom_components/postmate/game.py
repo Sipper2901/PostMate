@@ -734,9 +734,9 @@ class Game(Together):
 
     def restore_game(self, raw: Game) -> None:
         """Tag det med fra en fil. Hver linje bliver tjekket."""
-        for row in raw.stars[-MAX_STARS:]:
+        for row in raw.stars[-MAX_STARS * 5 :]:
             who, when = person(row["who"]), day(row["day"])
-            count = whole(row["stars"], -100_000, 10**7)
+            count = whole(row["stars"], -(10**9), 10**9)
             if not who or not when or count is None or len(str(row["id"])) != 12:
                 raise BookError("backup")
             self.stars.append(

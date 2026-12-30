@@ -17,6 +17,9 @@
 - 🎯 **Ugens udfordring.** Hver mandag kommer der en ny, fx *Lav opgaver på 4 forskellige dage*. Den, der klarer den, får en bonus og besked på telefonen. I vælger selv, hvor meget den giver, og kan bytte den til en anden.
 - 🤝 **Familiens udfordring.** Et mål om ugen, som I kun kan nå sammen, fx *Lav 16 opgaver sammen*. Alle skal hjælpe med mindst én, og når I er i mål, får alle bonussen.
 - 🎒 **Skoleskema.** Skriv ind, hvem der har hvad hvilke dage, og hvad der skal i tasken. Aftenen før kommer der en besked, fx *Idræt: gymnastiktøj*, og med et tryk på *Pakket* ved alle, at den er klar. Fagene kan have lige og ulige uger, og i ferien holder skemaet pause. Spørg også Assist: *Hvad skal Anna have med i morgen?*
+- 💊 **Husk medicin.** Skriv, hvem der skal have hvad hvornår. Så kommer der besked med knappen *Taget*, og igen efter en halv time. Den siger også til, når der er til en uge eller mindre. Du vælger selv, om alle hjemme må se den. Det er kun en hjælp til at huske, så stol ikke alene på den.
+- 🧳 **Pakkelister.** Vælg weekend, sol, ski eller camping, og hvem der skal med, så er det meste skrevet ind. Alle krydser af på samme liste, og aftenen før kommer der besked om det, der mangler.
+- 🗒️ **Huskelister.** Skriv det, I skal huske, i punkter, og vælg, hvornår det skal være klar. PostMate spørger *Har du husket …?* inden, med det, der mangler: dagen før eller op til en uge før, og igen på dagen. Det, der er krydset af, bliver streget over og stående. Tryk *Løst*, så ryger listen ned under *Løst*, og der bliver den, til I sletter den.
 - 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
 - 🌠 **Ønsker.** Mangler der noget i butikken, kan børnene ønske det. En voksen sætter prisen og lægger det på hylden.
 - 📋 **Opgavepakker.** Flere opgaver, der hører sammen, fx *Rengøring fredag*, med point og XP. Læg dem alle på tavlen med ét tryk, og lav jeres egne.

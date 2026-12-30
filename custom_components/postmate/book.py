@@ -9,6 +9,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
+from .cases import Cases
 from .fields import NOW, BookError, clock, new_id
 from .fields import day as _day
 from .fields import own_points as _own
@@ -17,7 +18,9 @@ from .fields import person as _who
 from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
+from .lists import Lists
 from .machines import MAX_MACHINES, Machines
+from .pills import Pills
 from .school import School
 from .sources import STATUSES
 from .waste import TOWNS
@@ -90,6 +93,12 @@ def _plan(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {"name": name, "start": start, "weeks": weeks}
 
 
+def _new(mine: Mapping[str, Any], other: Mapping[str, Any], most: int) -> dict[str, Any]:
+    """Det, der ikke er her i forvejen, så længe der er plads."""
+    rows = [k for k in other if k not in mine][: max(0, most - len(mine))]
+    return {k: other[k] for k in rows}
+
+
 def _after(start: date, every: str, last: date) -> date:
     """Den første dag i rækken fra start, der ligger efter last."""
     if step := EVERY[every]:
@@ -112,7 +121,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines, School):
+class Book(Game, Machines, School, Pills, Cases, Lists):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -158,6 +167,9 @@ class Book(Game, Machines, School):
         self.open_game(data)
         self.open_machines(data)
         self.open_school(data)
+        self.open_pills(data)
+        self.open_cases(data)
+        self.open_lists(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -174,6 +186,9 @@ class Book(Game, Machines, School):
             **self.dump_game(),
             "machines": self.machines,
             **self.dump_school(),
+            "pills": self.pills,
+            "cases": self.cases,
+            "lists": self.lists,
             "away": self.away,
             "settings": self.settings,
         }
@@ -399,11 +414,12 @@ class Book(Game, Machines, School):
         if time and (not day or (time == NOW and old.get("time") != NOW)):
             day = today.isoformat()  # et klokkeslæt uden en dag er i dag
         fields = {
-            "note": str(raw.get("note") or "").strip()[:1000],
+            "note": str(raw.get("note") or "").strip()[:1000].strip(),
             "who": _people(raw.get("who") or []),
             "day": day,
             "time": time,
-            "start": old["start"] if old and old["day"] == day else day,
+            # Går den over fra hver måned til hver uge, tælles der fra den dag, den står til
+            "start": old["start"] if old and (old["day"], old["every"]) == (day, every) else day,
             "every": every,
             "turn": bool(raw.get("turn")) and bool(every),
             "high": bool(raw.get("high")),
@@ -499,7 +515,7 @@ class Book(Game, Machines, School):
     def add_word(self, key: Any, text: Any, by: str, today: date) -> None:
         """En kommentar til opgaven."""
         words = self.task(key)["words"]
-        if not (said := str(text or "").strip()[:500]):
+        if not (said := str(text or "").strip()[:500].strip()):
             raise BookError("note")
         words.append({"by": _who(by), "text": said, "day": today.isoformat()})
         del words[:-MAX_WORDS]
@@ -621,7 +637,7 @@ class Book(Game, Machines, School):
         if last and (before := _day(raw["last"].get("before"))):  # så den stadig kan tages tilbage
             last.update(before=before, who=_people(raw["last"].get("who") or []))
             last["time"] = clock(raw["last"].get("time"))
-        start = _day(raw.get("start")) if task["every"] else None
+        start = _day(raw.get("start"))
         task.update(status=status, done=done, words=words, made=made, last=last or None)
         task["day"] = _day(raw.get("day")) or task["day"]  # "nu" var, da den blev skrevet
         return {**task, "start": start or task["day"]}
@@ -646,6 +662,7 @@ class Book(Game, Machines, School):
         self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
         self.packed = {who: day for who, day in self.packed.items() if day >= now}
+        self.tidy_pills(today)
         late = (today - timedelta(days=30)).isoformat()  # så den samme pakke ikke kommer igen
         self.returns = {k: r for k, r in self.returns.items() if r["last"] >= late}
         month = (today - timedelta(days=30)).isoformat()
@@ -769,6 +786,9 @@ class Book(Game, Machines, School):
             book.restore_game(raw)
             book.restore_machines(raw)
             book.restore_school(raw)
+            book.restore_pills(raw)
+            book.restore_cases(raw)
+            book.restore_lists(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -793,8 +813,15 @@ class Book(Game, Machines, School):
             self.dared, self.teamed = deepcopy(other.dared), deepcopy(other.teamed)
         self.add_goods(other)
         self.add_lessons(other)
-        self.returns = {**other.returns, **self.returns}
-        self.birthdays = {**other.birthdays, **self.birthdays}
+        self.add_pills(other)
+        self.add_cases(other)
+        self.add_lists(other)
+        self.returns = {**self.returns, **_new(self.returns, other.returns, MAX_RETURNS)}
+        born = {(b["name"].casefold(), b["day"]) for b in self.birthdays.values()}
+        more = {
+            k: b for k, b in other.birthdays.items() if (b["name"].casefold(), b["day"]) not in born
+        }
+        self.birthdays |= _new(self.birthdays, more, MAX_BIRTHDAYS)
         machines = {**other.machines, **self.machines}
         mine = sorted(machines, key=lambda k: k not in self.machines)[:MAX_MACHINES]
         self.machines = {k: machines[k] for k in mine}

@@ -37,6 +37,10 @@ from custom_components.postmate.message import plain, read, read_mail
             },
         ),
         ("Ring på +4512345678901 eller 87654321", {"number": "", "code": "", "carrier": ""}),
+        (
+            "Din pakke er leveret i GLS PakkeShop og klar til afhentning",
+            {"carrier": "GLS", "status": "at_pickup_point"},
+        ),
         ("Din pakke er leveret. Bring", {"carrier": "Bring", "status": "delivered"}),
         ("Pakken fra GLS kommer i morgen", {"name": "", "status": "registered"}),
         ("Se http://usikker.dk", {"url": ""}),
