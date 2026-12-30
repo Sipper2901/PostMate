@@ -113,6 +113,7 @@ export const withTogether = (Base) => class extends Base {
     if (super.act(act, data, el)) return true;
     const { id } = data;
     if (act === "pot") this.potForm(id);
+    else if (act === "next_dare") this.do(act);
     else if (act === "put") this.putForm(id);
     else if (act === "wish") this.wishForm();
     else if (act === "wish-yes") {

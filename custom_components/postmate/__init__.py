@@ -301,6 +301,11 @@ async def _clear_goods(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"count": count}
 
 
+async def _next_dare(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.next_dare(data["by"])
+    await mate.changed()
+
+
 async def _trophies(mate: PostMate, data: dict[str, Any]) -> Any:
     """Alle trofæer med navn på dansk og engelsk. De ændrer sig ikke, så de hentes én gang."""
     return {"trophies": [{"id": k, **t} for k, t in TROPHIES.items()], "groups": GROUPS}
@@ -420,6 +425,7 @@ ACTIONS: dict[str, Action] = {
     "pack": _pack,
     "use_pack": _use_pack,
     "remove_pack": _remove_pack,
+    "next_dare": _next_dare,
     "trophies": _trophies,
     "keep": _keep,
     "move_return": _move_return,
@@ -441,7 +447,7 @@ ACTIONS: dict[str, Action] = {
 ADMIN = ("settings", "import", "suggest", "address", "test")
 # Kræver også en administrator, når de alene bestemmer point og priser
 PAYS = ("pay", "give", "item", "remove_item", "pack", "remove_pack", "machine", "remove_machine",
-        "goods", "restore_goods", "clear_goods")  # fmt: skip
+        "goods", "restore_goods", "clear_goods", "next_dare")  # fmt: skip
 
 
 @websocket_api.websocket_command(

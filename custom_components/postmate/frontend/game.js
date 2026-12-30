@@ -39,6 +39,7 @@ button.cup { background: none; color: inherit; font: inherit; }
 .parcel > .medal { flex: none; width: 44px; margin: 0; }
 .player b.name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .player .name .face { width: 28px; height: 28px; font-size: .85rem; }
+.dare { display: flex; align-items: center; gap: 10px; padding: 8px 0; } .dare > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pot { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .pot:last-child { border: 0; }
 .packrow { display: flex; gap: 6px; margin: 6px 0; } .packrow input { margin: 0; min-width: 0; padding: 8px; } .packrow input:first-child { flex: 1 1 60%; } .packrow input[type=number] { flex: 0 1 72px; }
 .row { display: flex; gap: 6px; margin-top: 10px; }
@@ -147,6 +148,14 @@ export const withGame = (Base) => class extends Base {
     return `<section class="card"><h2><span>🎯 ${this.t("weekGoal")}</span></h2>${words ? `<b>${esc(words)}</b>` : ""}${this.meter(have, 0, want)}<small>${have >= want ? this.t("goalMet") : this.t("goalLeft", { have: this.num(have), want: this.num(want) })}</small></section>`;
   }
 
+  /** Ugens udfordring. Den er den samme for alle, og hver har sin egen linje. */
+  dareCard() {
+    const { dare } = this.data;
+    if (!dare) return "";
+    const rows = Object.entries(dare.who).map(([id, r]) => `<div class="dare">${this.face(id)}<span><b>${esc(this.who(id) || id)}</b>${this.meter(r.won ? 1 : r.have, 0, r.won ? 1 : dare.n)}</span><small>${r.won ? `✓ ${this.t("dareWon")}` : `${r.have}/${dare.n}`}</small></div>`).join("");
+    return `<section class="card"><h2><span>🎯 ${this.t("dare")}</span></h2><b>${esc(dare.text[this.lang])}</b><small>${this.t("dareGives", { n: this.num(dare.points) })}</small>${rows}${this.pays ? `<div class="acts"><button class="btn" data-act="next_dare">🔄 ${this.t("dareNext")}</button></div>` : ""}</section>`;
+  }
+
   shopCard() {
     const who = this.buyer();
     const { points } = this.data.game[who] || { points: 0 };
@@ -167,7 +176,7 @@ export const withGame = (Base) => class extends Base {
     }
     const todo = this.gameTodo();
     return `<div class="players">${this.ranked().map(([id, r], i) => this.player(id, r, i)).join("")}</div>
-      ${this.goalCard()}${this.potCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}${this.wishCard()}`;
+      ${this.dareCard()}${this.goalCard()}${this.potCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}${this.wishCard()}`;
   }
 
   roles(settings) {

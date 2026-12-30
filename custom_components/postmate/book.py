@@ -52,6 +52,7 @@ SETTINGS: dict[str, Any] = {
     "owner_check": "photo",
     "std_points": 10, "std_xp": 10,
     "goal_xp": 0, "goal_text": "",  # ugens fælles mål, og hvad I får for det
+    "dare_points": 20,  # point og XP for ugens udfordring. 0: ingen udfordring
     # Dem, der er administratorer i PostMate. Tom: alle, der er det i Home Assistant. admin_points:
     # kun de bestemmer også point, priser og bonus
     "admins": [], "admin_points": True,
@@ -147,6 +148,8 @@ class Book(Game, Machines):
             # Fra dengang, kun børn samlede stjerner. En stjerne kan være penge værd, så nye
             # opgaver giver ikke noget af sig selv her
             self.settings.update(players=list(chosen["kids"]), std_points=0)
+        if chosen.get("star_value") and "dare_points" not in chosen:
+            self.settings["dare_points"] = 0  # point er penge her, så vælg det selv
         self.open_game(data)
         self.open_machines(data)
 
@@ -700,6 +703,7 @@ class Book(Game, Machines):
             new["admins"] = _people(raw["admins"] or [])
         new["admins"] = [w for w in new["admins"] if w not in new["kids"]]
         for name, top in (("std_points", MAX_POINTS), ("std_xp", MAX_XP), ("goal_xp", 100_000),
+                          ("dare_points", MAX_POINTS),
                           ("birthday_days", 60)):  # fmt: skip
             if name in raw:
                 new[name] = _whole(raw[name], 0, top) or 0
