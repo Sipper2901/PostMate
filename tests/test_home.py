@@ -177,3 +177,22 @@ async def test_barnepigen_saetter_flueben(hass, entry, hass_client_no_auth) -> N
     mate.book.share_sitter(0, mate.now)
     assert (await client.post(url, data={"job": first})).status == 404
     assert not mate.book.sitter_link
+
+
+async def test_aftaler_i_ugens_overblik(hass, entry) -> None:  # noqa: F811
+    mate = entry.runtime_data
+    mate.book.settings["calendars"] = [{"id": "calendar.hjem", "color": ""}]
+    today = mate.today
+
+    def day(n: int) -> str:
+        return (today + timedelta(days=n)).isoformat()
+
+    mate._events = {"calendar.hjem": [
+        {"start": day(1), "end": day(6), "summary": "Ferie"},
+        {"start": f"{day(2)}T18:30:00+00:00", "end": f"{day(2)}T19:00:00+00:00", "summary": "Tand"},
+        {"start": day(20), "end": day(21), "summary": "Senere"},
+        {"start": day(3), "end": day(4)},
+    ]}  # fmt: skip
+    rows = [r for r in mate.week() if r["icon"] == "📅"]
+    assert [(r["text"], r["day"]) for r in rows] == [("Ferie", day(1)), ("Tand", day(2))]
+    assert rows[0]["time"] == "" and len(rows[1]["time"]) == 5
