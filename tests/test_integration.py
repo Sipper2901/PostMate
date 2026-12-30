@@ -324,7 +324,7 @@ async def test_med_i_den_samlede_backup(hass, entry, tmp_path) -> None:
     mate.book.away = {"back": "2026-12-31"}  # rejsen er begyndt siden
     seen = await menu.look(menu.made[0])
     assert seen["apps"][0]["state"] == "ok" and "1 sedler" in seen["apps"][0]["text"]
-    assert len(await menu.restore(["postmate"], True)) == 2
+    assert len(await menu.restore(["postmate"], True, seen["preview"])) == 2
     now = json.loads(json.dumps(mate.book.dump()))
     assert now.pop("away") and before.pop("away") is None
     assert now["settings"].pop("ready") and not before["settings"].pop("ready")  # er hentet nu
