@@ -18,6 +18,7 @@ from .fields import person as _who
 from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
+from .lists import Lists
 from .machines import MAX_MACHINES, Machines
 from .pills import Pills
 from .school import School
@@ -120,7 +121,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines, School, Pills, Cases):
+class Book(Game, Machines, School, Pills, Cases, Lists):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -168,6 +169,7 @@ class Book(Game, Machines, School, Pills, Cases):
         self.open_school(data)
         self.open_pills(data)
         self.open_cases(data)
+        self.open_lists(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -186,6 +188,7 @@ class Book(Game, Machines, School, Pills, Cases):
             **self.dump_school(),
             "pills": self.pills,
             "cases": self.cases,
+            "lists": self.lists,
             "away": self.away,
             "settings": self.settings,
         }
@@ -785,6 +788,7 @@ class Book(Game, Machines, School, Pills, Cases):
             book.restore_school(raw)
             book.restore_pills(raw)
             book.restore_cases(raw)
+            book.restore_lists(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -811,6 +815,7 @@ class Book(Game, Machines, School, Pills, Cases):
         self.add_lessons(other)
         self.add_pills(other)
         self.add_cases(other)
+        self.add_lists(other)
         self.returns = {**self.returns, **_new(self.returns, other.returns, MAX_RETURNS)}
         born = {(b["name"].casefold(), b["day"]) for b in self.birthdays.values()}
         more = {

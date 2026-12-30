@@ -368,6 +368,35 @@ async def _remove_pill(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _list(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"id": await mate.save_list(data["list"], data["by"])}
+
+
+async def _solve_list(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.solve_list(data["id"], bool(data.get("on", True)))
+
+
+async def _remove_list(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_list(data["id"])
+    await mate.changed()
+
+
+async def _add_points(mate: PostMate, data: dict[str, Any]) -> Any:
+    count = mate.book.add_points(data["id"], data["text"])
+    await mate.changed()
+    return {"count": count}
+
+
+async def _tick_point(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.tick_point(data["id"], data["thing"], bool(data.get("on", True)))
+    await mate.changed()
+
+
+async def _remove_point(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_point(data["id"], data["thing"])
+    await mate.changed()
+
+
 async def _case(mate: PostMate, data: dict[str, Any]) -> Any:
     key = mate.book.save_case(data["case"], 0 if mate.danish else 1)
     await mate.changed()
@@ -506,6 +535,12 @@ ACTIONS: dict[str, Action] = {
     "pill": _pill,
     "take_pill": _take_pill,
     "remove_pill": _remove_pill,
+    "list": _list,
+    "solve_list": _solve_list,
+    "remove_list": _remove_list,
+    "add_points": _add_points,
+    "tick_point": _tick_point,
+    "remove_point": _remove_point,
     "case": _case,
     "remove_case": _remove_case,
     "reset_case": _reset_case,

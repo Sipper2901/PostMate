@@ -7,6 +7,7 @@ STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
 SIGNAL = f"{DOMAIN}_changed"
 OUT = "POSTMATE_OUT:"
+SOLVED = "POSTMATE_SOLVED:"  # {id}
 PILL = "POSTMATE_PILL:"  # {id}:{dosis}
 BAG = "POSTMATE_BAG:"  # {dagen}:{person}
 TASK_DONE = "POSTMATE_TASK:"

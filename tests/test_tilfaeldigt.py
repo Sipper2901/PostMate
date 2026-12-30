@@ -67,7 +67,7 @@ def _points(rnd: random.Random, book: Book, now: datetime) -> None:
 
 
 def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
-    today, what = now.date(), rnd.randint(0, 10)
+    today, what = now.date(), rnd.randint(0, 11)
     pill, case = rnd.choice([*book.pills, "nej"]), rnd.choice([*book.cases, "nej"])
     if what <= 1:
         raw = {
@@ -84,6 +84,13 @@ def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
     elif what == 5:
         book.add_things(case, "Bog, 1,5 l vand", rnd.choice(["", BO]))
         book.tick_thing(case, book.cases[case]["things"][-1]["id"], True)
+    elif what == 11:
+        one = rnd.choice([*book.lists, "nej"])
+        raw = {"id": rnd.choice(["", one]), "name": LONG, "who": PEOPLE, "text": "Gave\nKage"}
+        when = {"day": str(today), "time": "17:30", "early": rnd.choice([None, 0, 7])}
+        one = book.save_list({**raw, **rnd.choice([when, {}])}, ANNA)
+        book.tick_point(one, book.lists[one]["things"][0]["id"], rnd.random() < 0.5)
+        book.solve_list(one, rnd.random() < 0.5, today)
     elif what == 6:
         number = str(rnd.randint(1, 30)) * 3
         book.save_parcel({"name": LONG, "number": number, "status": "delivered"}, today)

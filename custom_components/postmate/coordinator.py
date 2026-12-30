@@ -44,6 +44,7 @@ from .const import (
     PILL,
     SERVED,
     SIGNAL,
+    SOLVED,
     STAR_NO,
     STAR_OK,
     STORAGE_KEY,
@@ -63,7 +64,8 @@ _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
 PILL_AGAIN = timedelta(minutes=30)  # er medicinen ikke taget, bliver der mindet igen én gang
 PILL_LATE = timedelta(hours=2)  # derefter er det for sent at minde om den
-CASE_HOUR = 18  # aftenen før turen
+CASE_HOUR = 18  # aftenen før turen, og når der spørges til en huskeliste
+LIST_SOON = (timedelta(hours=1), timedelta(0))  # så længe før et klokkeslæt på en huskeliste
 GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for hurtigt
 URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
 REGRET = timedelta(minutes=10)  # så længe kan et barn selv fjerne krydset ved en opgave
@@ -213,6 +215,11 @@ SAY = {
     "pill_last": ("Der er til 1 dag endnu.", "There is enough for 1 more day."),
     "pill_out": ("Der er ikke nok til i dag.", "There isn't enough for today."),
     "case_title": ("🧳 {name} {day}: {n} ting mangler", "🧳 {name} {day}: {n} things to pack"),
+    "list_ask": ("🗒️ Har du husket {name}?", "🗒️ Have you remembered {name}?"),
+    "list_due": ("Skal være klar {day}", "Due {day}"),
+    "list_late": ("Skulle have været klar {day}", "Was due {day}"),
+    "list_new": ("🗒️ Du har fået en huskeliste: {name}", "🗒️ You've been given a list: {name}"),
+    "solved": ("Løst", "Done"),
     "case_one": ("🧳 {name} {day}: 1 ting mangler", "🧳 {name} {day}: 1 thing to pack"),
     "bag_title": ("Tasken til {who} {day}", "The bag for {who} {day}"),
     "bag_done": ("Pakket", "Packed"),
@@ -352,6 +359,7 @@ class PostMate:
                 "lessons",
                 "pills",
                 "cases",
+                "lists",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -541,6 +549,11 @@ class PostMate:
             {"id": f"case-{key}", "icon": "🧳", "text": self._case_text(key, len(left))[2:]}
             for key, left in self.book.unpacked(self.today, self.today + timedelta(days=1)).items()
         ]
+        rows += [
+            {"id": f"list-{key}", "icon": "🗒️", "text": self.book.lists[key]["name"],
+             "note": self._list_due(key)}
+            for key in self.book.missing(None, self.today + timedelta(days=1))
+        ]  # fmt: skip
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
 
     @property
@@ -584,6 +597,12 @@ class PostMate:
              "url": f"{url}?case={k}"}
             for k, c in self.book.cases.items()
         ]  # fmt: skip
+        rows += [
+            {"icon": "🗒️", "text": r["name"], "words": " ".join(t["text"] for t in r["things"]),
+             "note": self.say("solved") if r["done"] else self._list_due(k),
+             "url": f"{url}?list={k}"}
+            for k, r in self.book.lists.items()
+        ]  # fmt: skip
         return rows
 
     def birthdays(self) -> list[dict[str, Any]]:
@@ -606,6 +625,11 @@ class PostMate:
             {"icon": "☑️", "text": t["text"], "day": t["day"]}
             for t in self.book.all_tasks()
             if t["day"] and not t["done"]
+        ]
+        rows += [
+            {"icon": "🗒️", "text": r["name"], "day": r["day"]}
+            for r in self.book.lists.values()
+            if r["day"] and not r["done"]
         ]
         for row in self.book.next_birthdays(self.today):
             key = "birthday_age" if row["age"] else "birthday"
@@ -1138,6 +1162,7 @@ class PostMate:
             "school": self.school(),
             "packed": self.book.packed,
             "cases": [{"id": k, **c} for k, c in self.book.cases.items()],
+            "lists": [{"id": k, **r} for k, r in self.book.lists.items()],
             "shop": [
                 {"id": k, **{n: v for n, v in x.items() if n != "std"}}
                 for k, x in (self.book.shop or {}).items()
@@ -1268,12 +1293,14 @@ class PostMate:
                 await self.remind_bags()
             if local.hour == CASE_HOUR:
                 await self.remind_cases()
+                await self.remind_lists_early()
             if local.hour == settings["morning"]:
                 await self.good_morning()
             if local.hour == settings["task_hour"]:
                 # Opgaverne står i morgenbeskeden, men den går kun til de fælles telefoner
                 morning = local.hour == settings["morning"]
                 await self.remind_tasks(settings["phones"] if morning else ())
+                await self.remind_lists_today(settings["phones"] if morning else ())
                 await self.remind_waiting()
 
     async def _passing(self, who: str) -> None:
@@ -1520,6 +1547,82 @@ class PostMate:
                 url,
             )  # fmt: skip
 
+    # --- huskelister -----------------------------------------------------------------------
+
+    def _list_due(self, key: str) -> str:
+        row = self.book.lists[key]
+        if not row["day"]:
+            return ""
+        at = f"{row['day']}T{row['time']}" if row["time"] else row["day"]
+        now = f"{self.local:%Y-%m-%dT%H:%M}"
+        return self.say("list_late" if at < now[: len(at)] else "list_due", day=self.when(at))
+
+    def _list_phones(self, key: str) -> list[str]:
+        """Dem, listen er til. Er den for alle, de fælles telefoner, ellers den, der lavede den."""
+        row = self.book.lists[key]
+        phones = self._own_phones(row["who"]) or self.book.settings["phones"]
+        return list(dict.fromkeys(phones or self._own_phones([row["by"]])))
+
+    async def _push_list(self, key: str, left: list[str], but: Iterable[str] = ()) -> None:
+        """Har du husket …? Med det, der mangler, og en knap til at sige, at den er løst."""
+        phones = [p for p in self._list_phones(key) if p not in but]
+        if not phones:
+            return
+        lines = [self._list_due(key), *(f"• {x}" for x in left[:12])]
+        text = "\n".join(x for x in lines if x) + ("\n…" if len(left) > 12 else "")
+        title = self.say("list_ask", name=self.book.lists[key]["name"])
+        actions = [{"action": SOLVED + key, "title": self.say("solved")}]
+        url = f"/{PANEL_URL}?list={key}"
+        await self._push(title, text, f"postmate-list-{key}", actions, phones, url)
+
+    async def remind_lists_early(self) -> None:
+        """Om aftenen: det, der snart skal være klar, og det til i dag uden et klokkeslæt."""
+        rows = self.book.early_lists(self.today)
+        if self.book.settings["task_hour"] != CASE_HOUR:
+            due = self.book.missing(self.today, self.today)
+            rows |= {k: left for k, left in due.items() if not self.book.lists[k]["time"]}
+        for key, left in rows.items():
+            await self._push_list(key, left)
+
+    async def remind_lists_today(self, but: Iterable[str] = ()) -> None:
+        """Om morgenen: det, der skal være klar i dag eller skulle have været det."""
+        for key, left in self.book.missing(None, self.today).items():
+            await self._push_list(key, left, but)
+
+    async def _remind_lists_clock(self, since: datetime, now: datetime) -> None:
+        for key, left in self.book.missing(self.today, self.today + timedelta(days=1)).items():
+            row = self.book.lists[key]
+            if not row["time"]:
+                continue
+            at = datetime.fromisoformat(f"{row['day']}T{row['time']}").replace(tzinfo=self.zone)
+            if any(since < at.astimezone(UTC) - early <= now for early in LIST_SOON):
+                await self._push_list(key, left)
+
+    async def save_list(self, raw: Mapping[str, Any], by: str) -> str:
+        """Gem, og sig det til dem, der lige har fået listen."""
+        key = str(raw.get("id") or "")
+        before = set(self.book.one_list(key)["who"]) if key else set()
+        key = self.book.save_list(raw, by)
+        row = self.book.lists[key]
+        new = [w for w in row["who"] if w not in before and w != by]
+        due = self._list_due(key)
+        await self.changed()
+        if new and not row["done"]:
+            title = self.say("list_new", name=row["name"])
+            lines = [self.say("task_from", who=who)] if (who := self.name(by)) else []
+            text = "\n".join([*lines, *([due] if due else [])]) or "PostMate"
+            phones = self._own_phones(new)
+            self._later(title, text, f"postmate-list-{key}", None, phones, key, "list")
+        return key
+
+    async def solve_list(self, key: str, on: bool) -> None:
+        self.book.solve_list(key, on, self.today)
+        phones = self._list_phones(key)
+        await self.changed()
+        if on:
+            work = self._clear(f"list-{key}", phones)
+            self.entry.async_create_background_task(self.hass, work, "postmate clear")
+
     def _bag_phones(self, who: str) -> list[str]:
         """Et barns taske er også for de voksne."""
         phones = self.phones_of(who)
@@ -1554,6 +1657,11 @@ class PostMate:
             ]
         if self.book.settings["tasks"]:
             rows += [self._task_line(t) for t in self.due() if phone in self._phones_for(t)]
+        rows += [
+            f"🗒️ {self.book.lists[key]['name']} ({self._list_due(key)})"
+            for key in self.book.missing(None, self.today)
+            if phone in self._list_phones(key)
+        ]
         for row in self.overview():
             if row["level"] != "running":
                 note = f" ({row['note']})" if row["note"] else ""
@@ -2289,6 +2397,7 @@ class PostMate:
         """Mind om det, der har et klokkeslæt: en halv time før, og når det er nu."""
         since, now = self._clock, self.now
         self._clock = now
+        await self._remind_lists_clock(since, now)
         if self.book.away or not self.book.settings["tasks"]:
             return
 
@@ -2363,6 +2472,8 @@ class PostMate:
                 # Knappen er kun sendt til telefoner, der må trykke på den, også når de ikke
                 # må se, hvad det er
                 await self.take_pill(key, dose, True, row.get("who", ""))
+            elif action.startswith(SOLVED):
+                await self.solve_list(action.removeprefix(SOLVED), True)
             elif action.startswith(KEEP):
                 self.book.keep(action.removeprefix(KEEP))
                 await self.changed()
