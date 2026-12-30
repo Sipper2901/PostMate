@@ -83,6 +83,9 @@
     "date": {
       "message": "Datoen passer ikke"
     },
+    "time": {
+      "message": "Klokkeslættet passer ikke"
+    },
     "task": {
       "message": "Skriv, hvad der skal gøres"
     },
@@ -115,6 +118,9 @@
     },
     "buyer": {
       "message": "Vælg en, der samler point"
+    },
+    "admin": {
+      "message": "Kun en administrator kan ændre det"
     }
   },
   "services": {
@@ -197,6 +203,14 @@
         "day": {
           "name": "Senest",
           "description": "Dagen, den skal være lavet."
+        },
+        "time": {
+          "name": "Klokken",
+          "description": "Klokkeslættet, den skal være lavet. Uden en dag er det i dag."
+        },
+        "now": {
+          "name": "Nu",
+          "description": "Den skal laves med det samme. Beskeden bliver sendt, selv om der er ro på."
         },
         "every": {
           "name": "Gentag",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from homeassistant.components.todo import (
     TodoItem,
@@ -13,11 +13,13 @@ from homeassistant.components.todo import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .book import BookError
 from .const import DOMAIN
 from .coordinator import PostMateEntry
 from .entity import PostMateEntity
+from .fields import NOW
 
 
 async def async_setup_entry(
@@ -32,6 +34,7 @@ class TaskList(PostMateEntity, TodoListEntity):
         | TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
         | TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
+        | TodoListEntityFeature.SET_DUE_DATETIME_ON_ITEM
         | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
     )
 
@@ -43,7 +46,7 @@ class TaskList(PostMateEntity, TodoListEntity):
                 uid=task["id"],
                 summary=task["text"],
                 status=done if task["done"] else still,
-                due=task["day"] and date.fromisoformat(task["day"]),
+                due=self.mate.at(task) or (task["day"] and date.fromisoformat(task["day"])),
                 description=task["note"] or None,
             )
             for task in self.mate.book.all_tasks()
@@ -54,7 +57,7 @@ class TaskList(PostMateEntity, TodoListEntity):
         return self.mate.person(self._context.user_id if self._context else None)
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
-        raw = {"text": item.summary, "note": item.description, "day": _day(item)}
+        raw = {"text": item.summary, "note": item.description, **_due(item)}
         try:
             keys = await self.mate.save_task(raw, self._by)
             if item.status == TodoItemStatus.COMPLETED:
@@ -67,7 +70,10 @@ class TaskList(PostMateEntity, TodoListEntity):
         try:
             task = self.mate.book.task(key)
             raw = {**task, "id": key, "text": item.summary, "note": item.description}
-            await self.mate.save_task({**raw, "day": _day(item)}, self._by)
+            due = _due(item)
+            if task["time"] == NOW and due["day"] == task["day"] and not due["time"]:
+                due["time"] = NOW  # listen kan kun vise dagen, så det haster stadig
+            await self.mate.save_task({**raw, **due}, self._by)
             done = item.status == TodoItemStatus.COMPLETED
             if done != bool(task["done"]):
                 await self.mate.move_task(key, "done" if done else "open", self._by)
@@ -80,9 +86,13 @@ class TaskList(PostMateEntity, TodoListEntity):
         await self.mate.changed()
 
 
-def _day(item: TodoItem) -> str | None:
-    """En dato. Har den et klokkeslæt, tæller kun dagen."""
-    return item.due.isoformat()[:10] if item.due else None
+def _due(item: TodoItem) -> dict[str, str]:
+    """Dagen, og klokkeslættet, hvis der er et."""
+    when = item.due
+    if isinstance(when, datetime):
+        when = dt_util.as_local(when)
+        return {"day": when.date().isoformat(), "time": f"{when:%H:%M}"}
+    return {"day": when.isoformat() if when else "", "time": ""}
 
 
 def _refuse(err: BookError) -> ServiceValidationError:

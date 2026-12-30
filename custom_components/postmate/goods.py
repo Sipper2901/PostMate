@@ -4,7 +4,9 @@ eget på hylderne. Priserne passer til opgaver på omkring 10 point."""
 # ruff: noqa: E501
 from __future__ import annotations
 
-# Kæresteting vises kun for de voksne
+from .goods_more import MORE
+
+# Kæresteting vises kun for de voksne, og 18+ kun for den voksne, der selv er logget ind
 SHELVES = (
     "food",
     "free",
@@ -16,8 +18,10 @@ SHELVES = (
     "family",
     "kids",
     "couple",
+    "adult",
     "power",
 )
+PRIVATE = ("couple", "adult")
 # {hylde: [(ikon, dansk, engelsk, point)]}
 GOODS: dict[str, list[tuple[str, str, str, int]]] = {
     "food": [
@@ -385,3 +389,19 @@ POWERS = [
     ),
 ]
 EFFECTS = tuple(row[4] for row in POWERS)
+
+
+def price(count: int) -> int:
+    """Det, tingen koster. Tallene på listerne er de første priser, og siden er alt sat op."""
+    more = count * 1.5
+    step = 5 if more < 50 else 10 if more < 500 else 50 if more < 2000 else 100
+    return int(more / step + 0.5) * step
+
+
+# Alt, butikken kan fyldes med: {navn på engelsk: (hylde, ikon, dansk, engelsk, point, virkning)}.
+# Navnet er det, en standardvare bliver kendt på, så det må ikke rettes
+STANDARD: dict[str, tuple[str, str, str, str, int, str]] = {
+    en: (shelf, icon, da, en, price(count), "")
+    for shelf in SHELVES
+    for icon, da, en, count in (*GOODS.get(shelf, ()), *MORE.get(shelf, ()))
+} | {en: ("power", icon, da, en, price(count), effect) for icon, da, en, count, effect in POWERS}

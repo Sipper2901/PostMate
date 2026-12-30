@@ -266,7 +266,7 @@ async def test_affald_uden_andre(hass, entry, hass_ws_client, aioclient_mock, fr
     loads = [{"date": "2027-01-02", "fractions": ["Rest"]}]
     aioclient_mock.get(url, json=[{"plannedLoads": loads}])
     settings = {
-        "address": {"town": "Aarhus", "id": "7", "name": "Testvej 1"},
+        "addresses": [{"town": "Aarhus", "id": "7", "name": "Testvej 1"}],
         "plans": [{"name": "Pap", "start": "2026-12-29", "weeks": 4}],
     }
     assert (await ask(ws, "settings", {"settings": settings}))["success"]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -32,6 +32,7 @@ from . import hub, mates
 from .book import Book, BookError
 from .const import BACKUP, DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import PostMate, PostMateEntry
+from .fields import NOW
 from .game import MAX_POINTS, MAX_XP
 from .message import read
 from .trophies import GROUPS, TROPHIES
@@ -107,7 +108,10 @@ def ws_subscribe(
     @callback
     def send() -> None:
         if mate := _mate(hass):
-            connection.send_message(websocket_api.event_message(msg["id"], mate.public()))
+            user = connection.user
+            seen = mate.seen_by(mate.public(), mate.person(user.id))
+            data = {**seen, "admin": mate.boss(user), "pays": mate.pays(user)}
+            connection.send_message(websocket_api.event_message(msg["id"], data))
 
     mates.watch(connection, msg["id"], async_dispatcher_connect(hass, SIGNAL, send))
     connection.send_result(msg["id"])
@@ -149,8 +153,14 @@ async def _remove_note(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+def _unpaid(task: Mapping[str, Any]) -> dict[str, Any]:
+    """Opgaven uden point, så den får dem, den havde, eller dem, en ny opgave plejer at give."""
+    return {k: v for k, v in task.items() if k not in ("stars", "xp", "own")}
+
+
 async def _task(mate: PostMate, data: dict[str, Any]) -> Any:
-    return {"ids": await mate.save_task(data["task"], data["by"])}
+    task = data["task"] if data["pays"] else _unpaid(data["task"])
+    return {"ids": await mate.save_task(task, data["by"])}
 
 
 async def _move_task(mate: PostMate, data: dict[str, Any]) -> None:
@@ -210,10 +220,16 @@ async def _give(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _buy(mate: PostMate, data: dict[str, Any]) -> Any:
-    return await mate.buy(data["id"], data["who"], data["by"])
+    return await mate.buy(data["id"], data["who"], data["by"], data.get("to"), data.get("at"))
+
+
+async def _givers(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.set_givers(data["id"], data["to"], data["by"], data.get("at"))
 
 
 async def _serve(mate: PostMate, data: dict[str, Any]) -> None:
+    if not data["ok"] and not data["pays"]:
+        raise BookError("admin")
     await mate.serve(data["id"], bool(data["ok"]), data["by"])
 
 
@@ -263,6 +279,26 @@ async def _remove_pack(mate: PostMate, data: dict[str, Any]) -> None:
 async def _remove_item(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.remove_item(data["id"], data["by"])
     await mate.changed()
+
+
+async def _goods(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"gone": mate.gone_goods(data["by"])}
+
+
+async def _restore_goods(mate: PostMate, data: dict[str, Any]) -> Any:
+    """Uden ids er det alle, der er slettet."""
+    ids = data.get("ids")
+    if ids is not None and not isinstance(ids, list):
+        raise BookError("invalid")
+    count = mate.book.restore_goods(ids, data["by"], 0 if mate.danish else 1)
+    await mate.changed()
+    return {"count": count}
+
+
+async def _clear_goods(mate: PostMate, data: dict[str, Any]) -> Any:
+    count = mate.book.clear_goods(data["by"])
+    await mate.changed()
+    return {"count": count}
 
 
 async def _trophies(mate: PostMate, data: dict[str, Any]) -> Any:
@@ -315,9 +351,7 @@ async def _dinner(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _settings(mate: PostMate, data: dict[str, Any]) -> None:
-    mate.book.set_settings(data["settings"])
-    await mate.changed()
-    await mate.refresh()
+    await mate.save_settings(data["settings"], data["by"], data["owner"])
 
 
 async def _import(mate: PostMate, data: dict[str, Any]) -> None:
@@ -371,9 +405,13 @@ ACTIONS: dict[str, Action] = {
     "pay": _pay,
     "give": _give,
     "buy": _buy,
+    "givers": _givers,
     "serve": _serve,
     "item": _item,
     "remove_item": _remove_item,
+    "goods": _goods,
+    "restore_goods": _restore_goods,
+    "clear_goods": _clear_goods,
     "pot": _pot,
     "put": _put,
     "remove_pot": _remove_pot,
@@ -401,6 +439,9 @@ ACTIONS: dict[str, Action] = {
     "test": _test,
 }
 ADMIN = ("settings", "import", "suggest", "address", "test")
+# Kræver også en administrator, når de alene bestemmer point og priser
+PAYS = ("pay", "give", "item", "remove_item", "pack", "remove_pack", "machine", "remove_machine",
+        "goods", "restore_goods", "clear_goods")  # fmt: skip
 
 
 @websocket_api.websocket_command(
@@ -417,14 +458,17 @@ async def ws_do(
     if (mate := _mate(hass)) is None:
         connection.send_error(msg["id"], "not_loaded", "PostMate is not set up")
         return
-    if msg["action"] in ADMIN and not connection.user.is_admin:
+    user = connection.user
+    pays = mate.pays(user)
+    if (msg["action"] in ADMIN and not mate.boss(user)) or (msg["action"] in PAYS and not pays):
         connection.send_error(msg["id"], "admin", "Only administrators can change this")
         return
     try:
-        work = ACTIONS[msg["action"]](mate, {**msg["data"], "by": mate.person(connection.user.id)})
+        mine = {"by": mate.person(user.id), "pays": pays, "owner": user.is_owner}
+        work = ACTIONS[msg["action"]](mate, {**msg["data"], **mine})
         if msg["action"] in REGRET:
             result = await mate.regrets.run(work, MINUTES * 60, whole=True)
-        elif msg["action"].startswith("remove_"):
+        elif msg["action"].startswith(("remove_", "clear_")):
             result = await mate.regrets.run(work)
         else:
             result = await work
@@ -450,10 +494,10 @@ class BackupView(HomeAssistantView):
     name = "api:postmate:backup"
 
     async def get(self, request: web.Request) -> web.Response:
-        if not request[KEY_HASS_USER].is_admin:
-            raise Unauthorized
         if (mate := _mate(request.app[KEY_HASS])) is None:
             return self.json_message("not_loaded", 404)
+        if not mate.boss(request[KEY_HASS_USER]):
+            raise Unauthorized
         made = dt_util.now()
         head = {"app": "postmate", "version": BACKUP, "made": made.isoformat()}
         text = json.dumps({**head, "data": mate.book.dump()}, ensure_ascii=False, indent=1)
@@ -469,10 +513,10 @@ class BackupView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         """Tag imod en backup, og svar med, hvad der er i den. Intet bliver ændret endnu."""
-        if not request[KEY_HASS_USER].is_admin:
-            raise Unauthorized
         if (mate := _mate(request.app[KEY_HASS])) is None:
             return self.json_message("not_loaded", 404)
+        if not mate.boss(request[KEY_HASS_USER]):
+            raise Unauthorized
         raw = bytearray()
         async for chunk in request.content.iter_chunked(65536):
             raw += chunk
@@ -583,6 +627,10 @@ def _register_services(hass: HomeAssistant) -> None:
     async def add_task(call: ServiceCall) -> None:
         day = call.data.get("day")
         raw = {**call.data, "day": day and day.isoformat(), "stars": call.data.get("points")}
+        at = call.data.get("time")
+        raw["time"] = NOW if call.data.get("now") else at and f"{at:%H:%M}"
+        if not await mate().user_pays(call.context.user_id):
+            raw = _unpaid(raw)
         try:
             await mate().save_task(raw, mate().person(call.context.user_id))
         except BookError as err:
@@ -591,6 +639,8 @@ def _register_services(hass: HomeAssistant) -> None:
     async def give_points(call: ServiceCall) -> None:
         by = mate().person(call.context.user_id)
         try:
+            if not await mate().user_pays(call.context.user_id):
+                raise BookError("admin")
             await mate().give({**call.data, "stars": call.data["points"]}, by)
         except BookError as err:
             raise refuse(err) from err
@@ -645,6 +695,8 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("note"): cv.string,
                 vol.Optional("who"): vol.All(vol.Any(str, [str]), cv.entity_ids),
                 vol.Optional("day"): cv.date,
+                vol.Optional("time"): cv.time,
+                vol.Optional("now"): cv.boolean,
                 vol.Optional("every"): vol.In(["day", "week", "weeks", "month"]),
                 vol.Optional("turn"): cv.boolean,
                 vol.Optional("high"): cv.boolean,

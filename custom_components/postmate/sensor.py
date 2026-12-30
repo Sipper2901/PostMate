@@ -75,14 +75,14 @@ class Tasks(PostMateEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        due, today = self.mate.due(), self.mate.today.isoformat()
+        due = self.mate.due()
         people: dict[str, int] = {}
         for task in self.mate.book.tasks.values():
             for who in self.mate.turn(task) if not task["done"] else ():
                 people[who] = people.get(who, 0) + 1
         return {
             "due": len(due),
-            "overdue": sum(task["day"] < today for task in due),
+            "overdue": sum(self.mate.overdue(task) for task in due),
             "names": [task["text"] for task in due],
             "people": people,
         }

@@ -112,8 +112,19 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("#cheer:popover-open").wait_for(state="hidden")
 
     await page.locator("[data-act=buy]:not([disabled])").first.click()
+    await page.locator("dialog[open] [name=quick][value='-']").check(force=True)
+    await page.locator("dialog[open] [name=time]").fill("18:30")
+    await shot("koeb")
     await page.locator("[data-act=buy-now]").click()
     await page.locator("[data-act=serve][data-ok]").first.wait_for()
+    await page.locator(".post", has_text="18.30").first.wait_for()  # hvornår det skal gives
+    await page.locator("[data-act=givers]").first.click()
+    assert await page.locator("dialog[open] [name=time]").input_value() == "18:30"
+    await page.locator("dialog[open] [name=quick][value=now]").check(force=True)
+    assert await page.locator("dialog[open] [name=time]").is_hidden()
+    await shot("hvornaar")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator(".post", has_text="⚡ Nu").first.wait_for()
     await shot("point")
     await page.locator("[data-act=serve][data-ok]").first.click()
 
@@ -122,6 +133,20 @@ async def run(page: Any, house: Any, base: str) -> None:
     await shot("vare")
     await page.locator("dialog[open] button.go").click()
     await page.locator(".good", has_text="33").first.wait_for()
+
+    # Slet en standardvare, og hent den igen. 18+ er en hylde for sig
+    await page.locator("[data-act=shop-shelf][data-id=adult]").click()
+    await shot("voksen")
+    await page.locator(".good [data-act=item]").first.click()
+    await page.locator("dialog[open] .bad").click()
+    await page.locator("dialog[open] .bad").click()
+    await page.locator("dialog[open]").wait_for(state="hidden")
+    await page.locator("[data-act=goods]").click()
+    await page.locator("dialog[open]", has_text="1 er slettet").wait_for()
+    await shot("standardvarer")
+    await page.locator("dialog[open] .post [data-act=restore-goods]").click()
+    await page.locator("dialog[open]", has_text="Alle standardvarer er i butikken").wait_for()
+    await page.locator("dialog[open] .x").click()
 
     # Fælles opsparing
     await page.locator("[data-act=pot]").first.click()
@@ -145,6 +170,20 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("[data-act=wish-yes]").wait_for(state="hidden")
     # Opgavepakker
     await page.locator("[data-act=view][data-id='1']").click()
+    # En opgave, der skal laves nu. Kommentaren kan ses uden at åbne den
+    await page.locator("[data-act=new-task]").first.click()
+    await page.locator("dialog[open] [name=text]").fill("Luk vinduet")
+    await page.locator("dialog[open] [name=quick][value=now]").check(force=True)
+    await shot("opgave")
+    await page.locator("dialog[open] button.go").click()
+    urgent = page.locator(".task", has_text="Luk vinduet")
+    await urgent.get_by_text("⚡ Nu").wait_for()
+    await urgent.locator("[data-act=task]").click()
+    await page.locator("dialog[open] [name=word]").fill("Det regner ind")
+    await page.locator("dialog[open] form button").click()
+    await urgent.get_by_text("Det regner ind").wait_for()
+    await page.locator("dialog[open] .x").click()
+    await shot("kommentar")
     await page.locator("[data-act=packs]").click()
     await shot("pakker")
     await page.locator("dialog[open] [data-act=pack]").first.click()

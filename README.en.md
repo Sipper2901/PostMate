@@ -13,11 +13,13 @@
 - 🗑️ **Put out tonight.** The day before collection, the top of the screen says which bins go out. Tap *It's out*, and everyone at home knows.
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
 - 🏆 **Points and trophies.** Give a task points, and whoever does it earns both XP and points to spend. XP gives new levels and more than 900 trophies, each with its own picture.
-- 🛍️ **The shop.** Spend the points on something nice: more than 300 things on 11 shelves, such as food, free time, trips, family, children, couples and small boosts in the game. Change the prices and add your own. A purchase must be confirmed and can be undone for two minutes.
+- 🛍️ **The shop.** Spend the points on something nice: almost 600 things on 12 shelves, such as food, free time, trips, family, children, couples and small boosts in the game. The 18+ shelf can only be seen by adults who are logged in as themselves, and phone messages don't say what was bought from it. Change the prices and add your own. What you delete doesn't come back with an update, but can be restored one by one or all at once under *Standard items*. A purchase must be confirmed and can be undone for two minutes.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
 - 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
 - 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.
 - 📷 **Approve with a photo.** When someone else does your task, they take a photo of it. You get it on your phone and say yes or no, and only a yes gives them the points. A no opens the task again. Another adult can also answer, and you can turn off the photo or the approval under the gear.
+- 🎁 **Who gives what was bought?** When someone buys something in the shop, you choose who should give it and when: now, a day or a time. They get a message, are reminded and tap *Given*. An item can also have regular people who are always suggested.
+- 🔐 **Its own administrators.** Choose who may change points, prices and settings, even if others are administrators in Home Assistant.
 - ⚖️ **Different points.** The same task can give more points to the youngest than to the oldest.
 - 🧺 **Appliances speak up.** When the dishwasher, washing machine or dryer is done, the task of emptying it appears on the board by itself. It takes turns between those at home, and anyone who was out comes first next time. Works with appliances that have a sensor for what they're doing, e.g. from Home Connect, Miele, LG and Samsung, and with ordinary appliances that [WattMate](https://github.com/Sipper2901/WattMate) follows with a meter.
 - 📱 **A phone for each person.** New tasks, and tasks waiting for an answer, go to the right person's phone. If the answer is still missing the next day, there's a reminder. PostMate finds the phone itself, or you choose it under the gear.
@@ -34,7 +36,7 @@
 - 🔑 **Codes are hidden** until tapped, so visitors don't see them.
 - 📌 **Notes** to the others at home.
 - 💬 **Ask someone on their phone.** Write a note, choose the person, and get the answer back on the board. They can answer with one tap or write their own.
-- ☑️ **Tasks for each other.** Give a task to one or more people, set a day, and let it repeat or take turns. The board shows what is left, in progress and done. It is also a to-do list in Home Assistant and a card of its own.
+- ☑️ **Tasks for each other.** Give a task to one or more people, set a day and a time, or choose *Now* if it's urgent. Let it repeat or take turns. A message comes half an hour before the time and when the time is up. The note and the latest comments are right there on the slip. The board shows what is left, in progress and done. It is also a to-do list in Home Assistant and a card of its own.
 - 🎨 **Your own notice board.** Cork with pins, a whiteboard with magnets, a chalkboard, felt, wood, slate or a line with clips. Choose paper, colours and handwriting too.
 - 🖥️ **Hallway screen:** a large clock, full screen, dark at night. The screen remembers it after a restart.
 - ☔ **The weather**, and when it starts to rain.
@@ -45,7 +47,7 @@
 
 | | Source |
 |---|---|
-| Waste | PostMate fetches collection days itself in 43 Danish councils, listed below |
+| Waste | PostMate fetches collection days itself in 43 Danish councils, listed below. The address is the bin's own and need not be yours, and there can be up to 5, for example when the bin stands at another number |
 | Waste anywhere else | Your own plan, such as general waste every other Thursday. It works all over the world. Or a calendar in Home Assistant, including a calendar link (ics) with Home Assistant's own Remote calendar |
 | Events | Every calendar in Home Assistant: Google, iCloud, CalDAV, Outlook, local and so on |
 | PostNord, GLS, Danske Fragtmænd, Budbee | PostMate follows them itself with the tracking number. No account. GLS is looked up through GLS Denmark |
@@ -106,7 +108,7 @@ There is also a card for your dashboards. It is called **PostMate**.
 |---|---|
 | `postmate.add_parcel` | Puts a parcel on the screen. `name`, and optional `number`, `carrier`, `place`, `code`, `day` and `who` (a person) |
 | `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day. With `who` it goes to their phone, and with `ask` they are asked to answer. `choices` are the buttons |
-| `postmate.add_task` | Creates a task. `text`, and optional `who`, `day`, `every`, `turn`, `high` and `note` |
+| `postmate.add_task` | Creates a task. `text`, and optional `who`, `day`, `time`, `now`, `every`, `turn`, `high` and `note` |
 | `postmate.get_overview` | Answers with parcels, waste, events and notes. Codes are not included |
 
 There are also sensors for parcels coming, parcels ready to collect and the next waste collection.
@@ -122,6 +124,6 @@ There are also sensors for parcels coming, parcels ready to collect and the next
 - **Events and weather** are fetched every quarter of an hour, collection days twice a day.
 - **The screen is kept on** where the browser allows it. That normally requires https. Otherwise turn it on in the tablet's own settings.
 - The hallway screen is dark from 22:00 to 06:00.
-- Only administrators can change settings. Everyone can add parcels and notes.
+- Only administrators can change settings. Everyone can add parcels and notes. Under the cog you can choose who is an administrator in PostMate, so it isn't every Home Assistant administrator at home. Also choose whether only they decide points, prices and bonuses. The owner of the home can always get in.
 
 Thanks to [ha-parcel-integrations and affalddk](THIRD_PARTY.md) for knowledge of how the services answer.

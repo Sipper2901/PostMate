@@ -9,7 +9,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
-from .fields import BookError, new_id
+from .fields import NOW, BookError, clock, new_id
 from .fields import day as _day
 from .fields import own_points as _own
 from .fields import people as _people
@@ -24,6 +24,7 @@ from .waste import TOWNS
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
 MAX_TASKS, MAX_WORDS = 300, 50
 MAX_BIRTHDAYS, MAX_RETURNS = 100, 100
+MAX_ADDRESSES = 5
 RETURN_DAYS = 14  # fortrydelsesretten, når noget er købt på nettet
 LYING = 5  # dage i pakkeshoppen, før vi siger til, når ingen kender den sidste dag
 PAPERS = ("yellow", "pink", "blue", "green", "orange", "white")
@@ -36,7 +37,8 @@ SETTINGS: dict[str, Any] = {
     "waste": [], "calendars": [], "weather": "", "phones": [], "waste_hour": 19, "morning": None,
     "parcels": True, "days": 7, "hide": True, "ready": False,
     # {town, id, name} hos kommunens selskab, egne tømmeplaner, mailkonti og hvem der har hvad
-    "address": None, "plans": [], "mails": [], "people": [], "track": True,
+    # Der kan være flere adresser, for skraldespanden står ikke altid ved ens eget nummer
+    "addresses": [], "plans": [], "mails": [], "people": [], "track": True,
     "tasks": True, "task_hour": 8,
     "overview": True,  # det, de andre Mate-apps ved om i dag
     # MenuMates aftensmad og hvem der laver den. dinner_own: kun den må skifte retten
@@ -50,6 +52,9 @@ SETTINGS: dict[str, Any] = {
     "owner_check": "photo",
     "std_points": 10, "std_xp": 10,
     "goal_xp": 0, "goal_text": "",  # ugens fælles mål, og hvad I får for det
+    # Dem, der er administratorer i PostMate. Tom: alle, der er det i Home Assistant. admin_points:
+    # kun de bestemmer også point, priser og bonus
+    "admins": [], "admin_points": True,
     "returns": True,  # husk fristen for at sende noget retur
     "birthday_days": 14,  # så længe før en fødselsdag kommer der besked
 }  # fmt: skip
@@ -66,9 +71,7 @@ def _some(value: Any) -> list[Any]:
     return value[:MAX_CALENDARS]
 
 
-def _address(raw: Any) -> dict[str, str] | None:
-    if not raw:
-        return None
+def _address(raw: Any) -> dict[str, str]:
     if raw["town"] not in TOWNS or not raw["id"]:
         raise BookError("address")
     return {"town": raw["town"], "id": str(raw["id"])[:120], "name": _text(raw["name"], 120)}
@@ -121,6 +124,7 @@ class Book(Game, Machines):
             task.setdefault("stars", 0)
             task.setdefault("xp", 10)
             task.setdefault("own", {})  # {person: point}, når de ikke får det samme
+            task.setdefault("time", "")  # "17:30", eller "now", når den skal laves nu
         # Leverede pakker, der kan sendes retur: {id: {name, shop, day, last}}
         self.returns: dict[str, dict[str, Any]] = data.get("returns") or {}
         self.birthdays: dict[str, dict[str, Any]] = data.get("birthdays") or {}  # {name, day, year}
@@ -130,9 +134,14 @@ class Book(Game, Machines):
         self.known: dict[str, dict[str, str]] = data.get("known") or {}
         # Leverede pakker, hvor man har svaret på, hvad der var i: {id: dag}
         self.placed: dict[str, str] = data.get("placed") or {}
-        self.bins: dict[str, Any] = data.get("bins") or {}  # tømmedage hentet hos kommunen
+        # Tømmedage hentet hos kommunen: {adressens id: [[dag, navn]]}
+        self.bins: dict[str, list[list[str]]] = data.get("bins") or {}
+        if isinstance(self.bins.get("id"), str):  # fra dengang, der kun var én adresse
+            self.bins = {str(self.bins["id"]): self.bins.get("days") or []}
         self.mails: dict[str, str] = data.get("mails") or {}  # den sidst læste mail pr. konto
         chosen = data.get("settings") or {}
+        if (one := chosen.pop("address", None)) and "addresses" not in chosen:
+            chosen["addresses"] = [one]
         self.settings: dict[str, Any] = {**deepcopy(SETTINGS), **chosen}
         if chosen.get("kids") and "players" not in chosen:
             # Fra dengang, kun børn samlede stjerner. En stjerne kan være penge værd, så nye
@@ -376,10 +385,14 @@ class Book(Game, Machines):
             raise BookError("full")
         every = raw.get("every") if raw.get("every") in EVERY else ""
         day = _day(raw.get("day")) or (today.isoformat() if every else None)
+        time = clock(raw["time"]) if "time" in raw else old.get("time", "") if day else ""
+        if time and (not day or (time == NOW and old.get("time") != NOW)):
+            day = today.isoformat()  # et klokkeslæt uden en dag er i dag
         fields = {
             "note": str(raw.get("note") or "").strip()[:1000],
             "who": _people(raw.get("who") or []),
             "day": day,
+            "time": time,
             "start": old["start"] if old and old["day"] == day else day,
             "every": every,
             "turn": bool(raw.get("turn")) and bool(every),
@@ -407,8 +420,9 @@ class Book(Game, Machines):
         return keys
 
     def move_task(
-        self, key: Any, status: Any, by: str, today: date, hour: int | None = None, photo: str = ""
-    ) -> bool:
+        self, key: Any, status: Any, by: str, today: date, hour: int | None = None, photo: str = "",
+        minute: int = 0,
+    ) -> bool:  # fmt: skip
         """Sæt i gang, lavet eller åben igen. En, der gentages, venter på næste gang."""
         task = self.task(key)
         if status not in TASK:
@@ -420,12 +434,14 @@ class Book(Game, Machines):
             self._regret(key)
         if status == "done":
             turn = task["who"][:1] if task["turn"] else task["who"]
-            star = self.award(key, task, by, turn, today, hour, photo)
+            star = self.award(key, task, by, turn, today, hour, photo, minute)
             task["last"] = {"day": now, "by": _who(by)}
             if star:
                 task["last"]["star"] = star
             if task["every"]:
-                task["last"].update(before=task["day"], who=list(task["who"]))
+                task["last"].update(before=task["day"], time=task["time"], who=list(task["who"]))
+                if task["time"] == NOW:  # det var kun denne gang, det hastede
+                    task["time"] = ""
                 due = date.fromisoformat(task["day"])
                 start = date.fromisoformat(task["start"])
                 task["day"] = _after(start, task["every"], max(today, due)).isoformat()
@@ -444,6 +460,7 @@ class Book(Game, Machines):
             raise BookError("gone")
         self._regret(key)
         task.update(day=last["before"], who=last["who"], last=None, status="open", done=None)
+        task["time"] = last.get("time", task["time"])
 
     def approve(self, key: Any, ok: bool, by: str) -> str:
         """Et nej åbner opgaven igen, så den kan blive lavet rigtigt."""
@@ -484,7 +501,11 @@ class Book(Game, Machines):
     def all_tasks(self) -> list[dict[str, Any]]:
         """Det, der haster mest, øverst, og det, der er lavet, nederst."""
         rows = [{"id": k, **t} for k, t in self.tasks.items()]
-        rows.sort(key=lambda t: (t["day"] or "9999", not t["high"], t["made"]))
+        rows.sort(
+            key=lambda t: (
+                t["day"] or "9999", t["time"] != NOW, not t["high"], t["time"] or "99", t["made"],
+            )
+        )  # fmt: skip
         done = sorted((t for t in rows if t["done"]), key=lambda t: t["done"], reverse=True)
         return [t for t in rows if not t["done"]] + done
 
@@ -589,8 +610,10 @@ class Book(Game, Machines):
             last["star"] = raw["last"]["star"]
         if last and (before := _day(raw["last"].get("before"))):  # så den stadig kan tages tilbage
             last.update(before=before, who=_people(raw["last"].get("who") or []))
+            last["time"] = clock(raw["last"].get("time"))
         start = _day(raw.get("start")) if task["every"] else None
         task.update(status=status, done=done, words=words, made=made, last=last or None)
+        task["day"] = _day(raw.get("day")) or task["day"]  # "nu" var, da den blev skrevet
         return {**task, "start": start or task["day"]}
 
     def put_out(self, day: Any, out: bool = True) -> None:
@@ -644,8 +667,11 @@ class Book(Game, Machines):
                 new[name] = _whole(raw[name], 0, 23)
         if "days" in raw:
             new["days"] = _whole(raw["days"], 1, 31) or 7
-        if "address" in raw:
-            new["address"] = _address(raw["address"])
+        if "addresses" in raw:
+            rows = [_address(a) for a in _some(raw["addresses"])]
+            new["addresses"] = list({(a["town"], a["id"]): a for a in rows}.values())
+            if len(new["addresses"]) > MAX_ADDRESSES:
+                raise BookError("full")
         if "plans" in raw:
             new["plans"] = [_plan(p) for p in _some(raw["plans"])]
         if "mails" in raw:
@@ -657,7 +683,7 @@ class Book(Game, Machines):
             ]
             new["people"] = [p for p in rows if p["id"] and p["phone"]]
         for name in ("parcels", "hide", "track", "overview", "tasks", "dinner", "dinner_own",
-                     "voice", "star_check", "returns"):  # fmt: skip
+                     "voice", "star_check", "returns", "admin_points"):  # fmt: skip
             if name in raw:
                 new[name] = bool(raw[name])
         if "owner_check" in raw:
@@ -670,6 +696,9 @@ class Book(Game, Machines):
             new["players"] = _people(raw["players"] or [])
         if "kids" in raw or "players" in raw:  # børn er altid med
             new["players"] = list(dict.fromkeys([*new["players"], *new["kids"]]))
+        if "admins" in raw:
+            new["admins"] = _people(raw["admins"] or [])
+        new["admins"] = [w for w in new["admins"] if w not in new["kids"]]
         for name, top in (("std_points", MAX_POINTS), ("std_xp", MAX_XP), ("goal_xp", 100_000),
                           ("birthday_days", 60)):  # fmt: skip
             if name in raw:

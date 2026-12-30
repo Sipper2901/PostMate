@@ -12,13 +12,13 @@ from test_tasks import ANNA, BO, phones  # noqa: F401
 from custom_components.postmate.book import Book, BookError
 from custom_components.postmate.const import GIFT, KEEP, SERVED
 from custom_components.postmate.game import floor, level, streak, title
-from custom_components.postmate.goods import GOODS, POWERS
+from custom_components.postmate.goods import GOODS, STANDARD
 from custom_components.postmate.trophies import CHORES, GROUPS, TROPHIES, chores
 from custom_components.postmate.undo import Undo
 
 TODAY = date(2026, 12, 28)  # en mandag
 KID = "person.ida"
-WARES = sum(len(rows) for rows in GOODS.values()) + len(POWERS)
+WARES = len(STANDARD)
 
 
 def home(**more) -> Book:
@@ -40,7 +40,7 @@ def test_niveauer() -> None:
     assert title(1)[0] == "Nybegynder" and title(4)[0] == "Hjælper" and title(99)[0] == "Myte"
     assert min(len(rows) for rows in GOODS.values()) >= 20
     for lang in (1, 2):
-        assert len({g[lang] for rows in GOODS.values() for g in rows}) == WARES - len(POWERS)
+        assert len({row[lang + 1] for row in STANDARD.values()}) == WARES > 590
 
 
 def test_alle_trofaeer() -> None:
@@ -329,7 +329,7 @@ async def test_beskeder_og_skaerm(hass, entry, phones, hass_ws_client) -> None: 
     item = next(x for x in shown["shop"] if x["name"] == "A piece of candy")
     assert (await ask(ws, "buy", {"id": item["id"], "who": BO}))["success"]
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert "bought: 🍬" in phones["anna"][-1].data["title"] and sold[0].data["points"] == 20
+    assert "bought: 🍬" in phones["anna"][-1].data["title"] and sold[0].data["points"] == 30
     [row] = mate.public()["bought"]
     await press(hass, SERVED + row["id"])
     await press(hass, SERVED + row["id"])
@@ -338,14 +338,14 @@ async def test_beskeder_og_skaerm(hass, entry, phones, hass_ws_client) -> None: 
     assert (await ask(ws, "give", {"who": BO, "stars": 5}))["success"]
     assert (await ask(ws, "give", {"who": ANNA, "stars": 5}))["error"]["code"] == "self"
     assert (await ask(ws, "pay", {"who": BO, "stars": 5}))["success"]
-    assert mate.book.balance(BO) == 70
+    assert mate.book.balance(BO) == 60
     found = (await ask(ws, "trophies", {}))["result"]["trophies"]
     assert found[0]["name"] == ["Første skridt", "First steps"] and len(found) == len(TROPHIES)
     wanted = {"text": "Mere", "stars": "x"}
     assert (await ask(ws, "task", {"task": wanted}))["error"]["code"] == "number"
     data = {"who": BO, "points": 10, "text": "Tak"}
     await hass.services.async_call("postmate", "give_points", data, blocking=True)
-    assert mate.book.balance(BO) == 80
+    assert mate.book.balance(BO) == 70
 
 
 async def test_mind_om_retur_og_foedselsdag(hass, entry, phones) -> None:  # noqa: F811
@@ -384,7 +384,7 @@ async def test_fortryd(hass, entry, phones, hass_ws_client) -> None:  # noqa: F8
     # Et køb kan fortrydes, og de andres besked forsvinder igen
     candy = {"id": shop["A piece of candy"], "who": BO}
     bought = (await ask(ws, "buy", candy))["result"]
-    assert mate.book.balance(BO) == 480
+    assert mate.book.balance(BO) == 470
     assert await undo(bought["undo"]) and not await undo(bought["undo"])
     await hass.async_block_till_done(wait_background_tasks=True)
     assert mate.book.balance(BO) == 500 and not mate.public()["bought"]

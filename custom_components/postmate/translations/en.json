@@ -83,6 +83,9 @@
     "date": {
       "message": "The date doesn't fit"
     },
+    "time": {
+      "message": "The time doesn't fit"
+    },
     "task": {
       "message": "Write what needs doing"
     },
@@ -115,6 +118,9 @@
     },
     "buyer": {
       "message": "Choose someone who collects points"
+    },
+    "admin": {
+      "message": "Only an administrator can change this"
     }
   },
   "services": {
@@ -197,6 +203,14 @@
         "day": {
           "name": "Due",
           "description": "The day it should be done."
+        },
+        "time": {
+          "name": "Time",
+          "description": "The time it must be done. Without a day it is today."
+        },
+        "now": {
+          "name": "Now",
+          "description": "It must be done right away. The message is sent even during quiet hours."
         },
         "every": {
           "name": "Repeat",
