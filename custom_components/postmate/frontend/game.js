@@ -153,7 +153,7 @@ export const withGame = (Base) => class extends Base {
     const { dare } = this.data;
     if (!dare) return "";
     const rows = Object.entries(dare.who).map(([id, r]) => `<div class="dare">${this.face(id)}<span><b>${esc(this.who(id) || id)}</b>${this.meter(r.won ? 1 : r.have, 0, r.won ? 1 : dare.n)}</span><small>${r.won ? `✓ ${this.t("dareWon")}` : `${r.have}/${dare.n}`}</small></div>`).join("");
-    return `<section class="card"><h2><span>🎯 ${this.t("dare")}</span></h2><b>${esc(dare.text[this.lang])}</b><small>${this.t("dareGives", { n: this.num(dare.points) })}</small>${rows}${this.pays ? `<div class="acts"><button class="btn" data-act="next_dare">🔄 ${this.t("dareNext")}</button></div>` : ""}</section>`;
+    return `<section class="card"><h2><span>🎯 ${this.t("dare")}</span></h2><b>${esc(dare.text[this.lang])}</b><br><small>${this.t("dareGives", { n: this.num(dare.points) })}</small>${rows}${this.pays ? `<div class="acts"><button class="btn" data-act="next_dare">🔄 ${this.t("dareNext")}</button></div>` : ""}</section>`;
   }
 
   shopCard() {
