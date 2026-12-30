@@ -425,3 +425,11 @@ async def run(page: Any, house: Any, base: str) -> None:
     await together(page, house, base, me, shot)
     await at_home(page, base, shot)
     await care(page, base, shot)
+    # Er siden forladt, når svaret kommer, må en besked eller et vindue ikke give en fejl
+    await page.evaluate("""() => {
+        const el = document.createElement("postmate-card");
+        const find = (root) => [...root.querySelectorAll("*")].flatMap((x) =>
+            [x, ...(x.shadowRoot ? find(x.shadowRoot) : [])]);
+        el._hass = find(document).find((x) => x.localName === "postmate-panel")._hass;
+        el.toast("x"); el.open("<p>x</p>");
+    }""")
