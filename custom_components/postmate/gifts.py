@@ -14,11 +14,25 @@ MAX_GIFTS = 300
 LINK = re.compile(r"https?://[^\s\"'<>]{3,1990}", re.IGNORECASE)
 
 
+DOTS = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?")
+COMMAS = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?")
+
+
+def _plain(value: Any) -> Any:
+    """Beløb, som folk skriver dem: "1.500", "1.250,50", "1,500" og "1,250.50" med tusinder."""
+    if not isinstance(value, str):
+        return value
+    found = "".join(value.split())
+    if COMMAS.fullmatch(found):
+        return found.replace(",", "")
+    return found.replace(".", "") if DOTS.fullmatch(found) else found
+
+
 def money(value: Any) -> float | None:
     if value in (None, ""):
         return None
     try:
-        number = float(str(value).replace(",", "."))
+        number = float(str(_plain(value)).replace(",", "."))
     except ValueError as err:
         raise BookError("number") from err
     if not math.isfinite(number) or not 0 <= number <= 1_000_000:

@@ -189,3 +189,11 @@ def test_fortryd_tager_kun_de_rigtige_stjerner() -> None:
     assert book.balance(KID) == 2
     book.save_task({"id": key, "text": "Bord", "every": "day"}, MUM, TODAY)
     assert book.task(key)["stars"] == 2  # en ændring uden stjerner lader dem stå
+
+
+def test_gavens_pris_med_tusinder() -> None:
+    from custom_components.postmate.gifts import money  # noqa: PLC0415
+
+    assert [money(x) for x in ("1.500", "1.250,50", "1,250.50", "99,95", 1.234, "", "0.125")] == [
+        1500, 1250.5, 1250.5, 99.95, 1.23, None, 0.12,
+    ]  # fmt: skip

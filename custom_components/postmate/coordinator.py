@@ -664,6 +664,14 @@ class PostMate:
         """Det, der kommer de næste syv dage, til ugens overblik."""
         last = (self.today + timedelta(days=7)).isoformat()
         rows = [{"icon": "🗑️", "text": ", ".join(w["what"]), "day": w["day"]} for w in self.waste()]
+        before: set[tuple[str, str]] = set()
+        for event in self.events(8):
+            key, day = event["title"].casefold(), date.fromisoformat(event["day"])
+            going = event["all_day"] and (key, (day - timedelta(days=1)).isoformat()) in before
+            before.add((key, event["day"]))
+            if key and not going:  # en ferie står kun på den første dag
+                rows.append({"icon": "📅", "text": event["title"], "day": event["day"],
+                             "time": event["from"]})  # fmt: skip
         rows += [
             {"icon": "☑️", "text": t["text"], "day": t["day"]}
             for t in self.book.all_tasks()
@@ -1189,10 +1197,10 @@ class PostMate:
             if any(what)  # en aftale uden navn siger ikke noget
         ]
 
-    def events(self) -> list[dict[str, Any]]:
+    def events(self, days: int = 0) -> list[dict[str, Any]]:
         """Aftaler de næste dage. Affald fra ens egen kalender vises ikke to gange."""
         settings, today = self.book.settings, self.today
-        last = today + timedelta(days=settings["days"] - 1)
+        last = today + timedelta(days=(days or settings["days"]) - 1)
         emptied = {row["day"] for row in self.waste()}
         rows = []
         for calendar in settings["calendars"]:
