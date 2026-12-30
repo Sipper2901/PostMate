@@ -32,6 +32,53 @@ async def sign_in(house: Any, name: str) -> tuple[Any, str]:
     return new, f"person.{person['id']}"
 
 
+async def at_home(page: Any, base: str, shot: Any) -> None:
+    """Stem om lørdagen, og del barnepigesiden med en, der ikke er logget ind."""
+    dialog = page.locator("dialog[open]")
+    await page.goto(f"{base}/postmate", timeout=90000)
+    await page.locator("[data-act=new-vote]").first.click()
+    await dialog.locator("[name=text]").fill("Hvad skal vi lave lørdag?")
+    await dialog.locator("[name=options]").fill("Bowling\nBiograf\nHjemme med spil")
+    await shot("afstemning")
+    await dialog.locator("button.go").click()
+    slip = page.locator(".slip", has_text="Hvad skal vi lave lørdag?")
+    await slip.locator("[data-act=reply]").click()
+    await dialog.locator("[data-act=answer]", has_text="Biograf").click()
+    await slip.locator(".vote", has_text="Biograf").wait_for()
+    end = slip.locator("[data-act=end_vote]")
+    await end.click()
+    await end.click()
+    await slip.get_by_text("🏆 Biograf").wait_for()
+    await shot("resultat")
+
+    await page.locator("[data-act=sitter]").first.click()
+    await dialog.locator("[name=number]").first.fill("12 34 56 78")
+    await dialog.locator("[name=address]").fill("Prøvevej 1")
+    await dialog.locator("[name=kname]").last.fill("Eva")
+    await dialog.locator("[name=bed]").last.fill("19:00")
+    await dialog.locator("[name=allergy]").last.fill("Nødder")
+    await dialog.locator("[name=jobs]").fill("Børst tænder\nLæs en historie")
+    await dialog.locator("button.go").click()
+    await dialog.locator("[name=hours]").wait_for()
+    await dialog.locator("button.go").click()
+    await dialog.locator(".qrbox svg").wait_for()
+    await shot("barnepige")
+    link = await dialog.locator("[data-act=sitter-send]").get_attribute("data-url")
+    guest = await page.context.browser.new_context(viewport={"width": 390, "height": 800})
+    sitter = await guest.new_page()
+    await sitter.goto(base + link[link.index("/api/") :])
+    await sitter.get_by_text("Allergi: Nødder").wait_for()
+    assert await sitter.locator("a[href='tel:12345678']").count() == 1
+    await shot("barnepigeside", sitter)
+    stop = dialog.locator("[data-act=sitter-stop]")
+    await stop.click()
+    await stop.click()
+    await dialog.locator("[name=hours]").wait_for()
+    assert (await sitter.reload()).status == 404
+    await guest.close()
+    await dialog.locator(".x").first.click()
+
+
 async def together(page: Any, house: Any, base: str, me: str, shot: Any) -> None:
     """Bo klarer en opgave fra mig, sender et billede og får først pointene, når jeg siger ja."""
 
@@ -314,3 +361,4 @@ async def run(page: Any, house: Any, base: str) -> None:
     await shot("opsaetning")
     await page.locator("dialog[open] .x").first.click()
     await together(page, house, base, me, shot)
+    await at_home(page, base, shot)

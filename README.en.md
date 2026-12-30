@@ -41,6 +41,8 @@
 - 📋 **Paste the message from the carrier**, and PostMate finds the carrier, number, place and code.
 - 🔑 **Codes are hidden** until tapped, so visitors don't see them.
 - 📌 **Notes** to the others at home.
+- 🗳️ **Votes.** *What shall we do on Saturday?* Write two to eight options and choose who can vote. Everyone gets it on their phone, and when all have voted or the last day has passed, you are told the result. The score is hidden until you have voted yourself.
+- 🧸 **Babysitter page.** Important numbers, the address, bedtimes, allergies and tonight's jobs on one page. Share it as a link or a QR code. The link works for 6 hours to 7 days and then expires by itself, and you can close it sooner. Whoever has the link can only see that page.
 - 💬 **Ask someone on their phone.** Write a note, choose the person, and get the answer back on the board. They can answer with one tap or write their own.
 - ☑️ **Tasks for each other.** Give a task to one or more people, set a day and a time, or choose *Now* if it's urgent. Let it repeat or take turns. A message comes half an hour before the time and when the time is up. The note and the latest comments are right there on the slip. The board shows what is left, in progress and done. It is also a to-do list in Home Assistant and a card of its own.
 - 🎨 **Your own notice board.** Cork with pins, a whiteboard with magnets, a chalkboard, felt, wood, slate or a line with clips. Choose paper, colours and handwriting too.
@@ -113,7 +115,7 @@ There is also a card for your dashboards. It is called **PostMate**.
 | Action | What it does |
 |---|---|
 | `postmate.add_parcel` | Puts a parcel on the screen. `name`, and optional `number`, `carrier`, `place`, `code`, `day` and `who` (a person) |
-| `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day. With `who` it goes to their phone, and with `ask` they are asked to answer. `choices` are the buttons |
+| `postmate.add_note` | Writes a note. `text`, and optional `until`, which is the last day. With `who` it goes to their phone, and with `ask` they are asked to answer. `choices` are the buttons, and `vote` makes it a vote |
 | `postmate.add_task` | Creates a task. `text`, and optional `who`, `day`, `time`, `now`, `every`, `turn`, `high` and `note` |
 | `postmate.get_overview` | Answers with parcels, waste, events and notes. Codes are not included |
 

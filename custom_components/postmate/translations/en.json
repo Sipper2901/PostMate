@@ -180,7 +180,11 @@
         },
         "choices": {
           "name": "Reply buttons",
-          "description": "Up to three, such as Yes and No. They can always write their own."
+          "description": "Up to three, such as Yes and No. They can always write their own. A vote can have two to eight."
+        },
+        "vote": {
+          "name": "Vote",
+          "description": "Count the votes and announce the result when everyone has voted or the last day has passed."
         }
       }
     },

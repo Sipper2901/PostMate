@@ -35,6 +35,7 @@ from .coordinator import PostMate, PostMateEntry
 from .fields import NOW
 from .game import MAX_POINTS, MAX_XP
 from .message import read
+from .sitter import SitterView
 from .trophies import GROUPS, TROPHIES
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -54,6 +55,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(BackupView())
     hass.http.register_view(PhotosView())
     hass.http.register_view(PhotoView())
+    hass.http.register_view(SitterView())
     _register_services(hass)
     return True
 
@@ -141,7 +143,18 @@ async def _note(mate: PostMate, data: dict[str, Any]) -> None:
 
 
 async def _answer(mate: PostMate, data: dict[str, Any]) -> None:
-    await mate.answer(data["id"], data.get("who") or data["by"], data["text"])
+    note = mate.book.notes.get(data["id"])
+    who = data.get("who") or data["by"]
+    if note and note["vote"] and data["by"]:
+        who = data["by"]  # man stemmer kun for sig selv
+    await mate.answer(data["id"], who, data["text"])
+
+
+async def _end_vote(mate: PostMate, data: dict[str, Any]) -> None:
+    asked = mate.book.vote(data["id"])["by"]
+    if asked and data["by"] not in ("", asked) and not data["pays"]:
+        raise BookError("vote_owner")
+    await mate.end_vote(data["id"])
 
 
 async def _ask_again(mate: PostMate, data: dict[str, Any]) -> None:
@@ -403,6 +416,16 @@ async def _case(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"id": key}
 
 
+async def _sitter(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.save_sitter(data["sitter"], data["by"])
+    await mate.changed()
+
+
+async def _sitter_link(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.share_sitter(data["hours"], mate.now, data["by"])
+    await mate.changed()
+
+
 async def _remove_case(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.remove_case(data["id"])
     await mate.changed()
@@ -492,6 +515,7 @@ ACTIONS: dict[str, Action] = {
     "note": _note,
     "answer": _answer,
     "ask_again": _ask_again,
+    "end_vote": _end_vote,
     "remove_note": _remove_note,
     "task": _task,
     "move_task": _move_task,
@@ -542,6 +566,8 @@ ACTIONS: dict[str, Action] = {
     "tick_point": _tick_point,
     "remove_point": _remove_point,
     "case": _case,
+    "sitter": _sitter,
+    "sitter_link": _sitter_link,
     "remove_case": _remove_case,
     "reset_case": _reset_case,
     "add_things": _add_things,
@@ -622,7 +648,7 @@ class BackupView(HomeAssistantView):
             raise Unauthorized
         made = dt_util.now()
         head = {"app": "postmate", "version": BACKUP, "made": made.isoformat()}
-        text = json.dumps({**head, "data": mate.book.dump()}, ensure_ascii=False, indent=1)
+        text = json.dumps({**head, "data": mate.book.backup()}, ensure_ascii=False, indent=1)
         name = f"postmate-{made:%Y-%m-%d}.json"
         return web.Response(
             text=text,
@@ -804,6 +830,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("who"): vol.All(vol.Any(str, [str]), cv.entity_ids),
                 vol.Optional("ask"): cv.boolean,
                 vol.Optional("choices"): vol.All(cv.ensure_list, [cv.string]),
+                vol.Optional("vote"): cv.boolean,
             }
         ),
     )

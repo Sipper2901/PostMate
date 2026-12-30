@@ -45,6 +45,9 @@ add_note:
       selector:
         text:
           multiple: true
+    vote:
+      selector:
+        boolean:
 add_task:
   fields:
     text:

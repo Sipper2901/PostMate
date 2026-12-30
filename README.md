@@ -41,6 +41,8 @@
 - 📋 **Indsæt beskeden fra fragtfirmaet**, så finder PostMate firma, nummer, sted og kode.
 - 🔑 **Koder er skjult**, til man trykker, så gæster ikke ser dem.
 - 📌 **Opslag** til dem derhjemme.
+- 🗳️ **Afstemninger.** *Hvad skal vi lave lørdag?* Skriv to til otte muligheder, og vælg, hvem der må stemme. Alle får det på telefonen, og når alle har stemt, eller den sidste dag er gået, får I at vide, hvad det blev til. Stillingen er skjult, til man selv har stemt.
+- 🧸 **Barnepigeside.** Vigtige numre, adressen, sengetider, allergier og aftenens opgaver på én side. Del den som et link eller en QR-kode. Linket virker fra 6 timer til 7 dage og udløber så af sig selv, og du kan lukke det før. Den, der har linket, kan kun se den side.
 - 💬 **Spørg nogen på deres telefon.** Skriv et opslag, vælg personen, og få svaret tilbage på tavlen. De kan svare med ét tryk eller skrive selv.
 - ☑️ **Opgaver til hinanden.** Giv en opgave til en eller flere, sæt en dag og et klokkeslæt på, eller vælg *Nu*, hvis det haster. Lad den gentage sig eller gå på skift. Der kommer en besked en halv time før klokkeslættet, og når det er nu. Noten og de seneste kommentarer står direkte på sedlen. Tavlen viser, hvad der mangler, er i gang og er lavet. Den er også en huskeliste i Home Assistant og et eget kort.
 - 🎨 **Din egen opslagstavle.** Kork med nåle, whiteboard med magneter, kridttavle, filt, træ, skifer eller en tørresnor med klemmer. Vælg også papir, farver og skrift.
@@ -115,7 +117,7 @@ Der er også et kort til dine dashboards. Det hedder **PostMate**.
 | Handling | Hvad den gør |
 |---|---|
 | `postmate.add_parcel` | Sætter en pakke på skærmen. `name`, og valgfrit `number`, `carrier`, `place`, `code`, `day` og `who` (en person) |
-| `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag. Med `who` kommer det på deres telefon, og med `ask` bliver de bedt om at svare. `choices` er knapperne |
+| `postmate.add_note` | Skriver et opslag. `text`, og valgfrit `until`, som er den sidste dag. Med `who` kommer det på deres telefon, og med `ask` bliver de bedt om at svare. `choices` er knapperne, og med `vote` er det en afstemning |
 | `postmate.add_task` | Laver en opgave. `text`, og valgfrit `who`, `day`, `time`, `now`, `every`, `turn`, `high` og `note` |
 | `postmate.get_overview` | Svarer med pakker, affald, aftaler og opslag. Koder er ikke med |
 
