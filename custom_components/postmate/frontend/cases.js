@@ -72,7 +72,7 @@ export const withCases = (Base) => class extends Base {
     if (act === "cases") this.showCases();
     else if (act === "case") this.showCase(id);
     else if (act === "new-case" || act === "edit-case") this.caseForm(id);
-    else if (act === "tick-thing") this.do("tick_thing", { id, thing, on: el.checked }).then(() => this.showCase(id));
+    else if (act === "tick-thing") this.do("tick_thing", { id, thing, on: el.checked }).then(() => this.dialog.open && this.showCase(id));
     else if (act === "remove_thing") this.do(act, { id, thing }).then((ok) => ok && this.showCase(id));
     else if (act === "reset_case" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.showCase(id));
     else if (act === "remove_case" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.showCases());

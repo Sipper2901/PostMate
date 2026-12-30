@@ -344,6 +344,12 @@ class Plain extends HTMLElement {
     }, 3500);
   }
 
+  /** En linje nederst i vinduet: "Henter …" eller det, der gik galt. */
+  note(key) {
+    const place = this.dialog.querySelector(".err");
+    if (place) place.textContent = key ? say(this.lang, key) : "";
+  }
+
   problem(err) {
     const code = `e_${(err && err.code) || "failed"}`;
     return say(this.lang, TEXT[code] ? code : "e_failed");
@@ -1116,11 +1122,6 @@ class PostMatePanel extends Base {
   }
 
   // --- backup og filer ---
-
-  note(key) {
-    const place = this.dialog.querySelector(".err");
-    if (place) place.textContent = key ? say(this.lang, key) : "";
-  }
 
   /** Et link med underskrift, der kun virker kort, så filen kan hentes uden at logge ind igen. */
   async download(path) {

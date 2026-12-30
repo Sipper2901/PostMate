@@ -51,3 +51,16 @@ test("medaljerne kan tegnes uden forkerte tal, og to af samme slags er ikke ens"
   assert.ok(seen.size >= 5 * 3 * 7);
   for (const level of [1, 25, 200]) assert.ok(!/NaN|undefined/.test(badge(level)));
 });
+
+test("det, alle er fælles om, bruger ikke noget, kun siden har", () => {
+  const page = read("frontend/postmate.js");
+  const [from, to] = [page.indexOf("class PostMatePanel"), page.indexOf("class PostMateCard")];
+  const methods = (code) => new Set([...code.matchAll(/^ {2}(?:async |get |set )?(\w+)\(.*\) \{$/gm)].map((m) => m[1]));
+  const mixins = ["game", "together", "proof", "school", "pills", "cases"].map((x) => read(`frontend/${x}.js`)).join("\n");
+  const shared = page.slice(0, from) + mixins;
+  const have = methods(shared);
+  const only = [...methods(page.slice(from, to))].filter((x) => !have.has(x) && x !== "draw");
+  assert.ok(only.includes("parcelForm"));
+  // Et kort på et dashboard har ikke siden, så dér ville det give en fejl
+  assert.deepEqual(only.filter((x) => shared.includes(`this.${x}(`)), []);
+});

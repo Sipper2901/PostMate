@@ -94,8 +94,8 @@ def read(raw: str) -> dict[str, str]:
     shop = found[1].strip() if (found := SHOP.search(text)) else ""
     status = "registered"
     for find, name in (
+        (READY, "at_pickup_point"),  # først, for "leveret i pakkeshoppen" er ikke hentet endnu
         (DONE, "delivered"),
-        (READY, "at_pickup_point"),
         (TODAY, "out_for_delivery"),
     ):
         if find.search(text):

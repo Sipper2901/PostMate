@@ -19,7 +19,7 @@ export const withSchool = (Base) => class extends Base {
         const bags = [...new Set(mine.map((r) => r.bag).filter(Boolean))];
         const done = (this.data.packed[who] || "") >= day;
         const near = day === today || day === this.plus(today, 1);
-        return `<div class="dare"><span aria-hidden="true">${bags.length ? "🎒" : "📘"}</span><span><b>${esc(this.who(who) || who)}</b><br><small>${esc(mine.map((r) => `${r.name}${r.at ? ` ${r.at}` : ""}`).join(", "))}</small>${bags.length ? `<br>${esc(bags.join(", "))}` : ""}</span>${bags.length && near ? `<button class="btn ${done ? "" : "go"}" data-act="pack-bag" data-id="${esc(who)}" data-day="${esc(day)}" data-on="${done ? "" : 1}" aria-pressed="${done}">${done ? "✓ " : ""}${this.t("packed")}</button>` : ""}</div>`;
+        return `<div class="dare"><span aria-hidden="true">${bags.length ? "🎒" : "📘"}</span><span><b>${esc(this.who(who) || who)}</b><br><small>${esc(mine.map((r) => `${r.name}${r.at ? ` ${this.at(r.at)}` : ""}`).join(", "))}</small>${bags.length ? `<br>${esc(bags.join(", "))}` : ""}</span>${bags.length && near ? `<button class="btn ${done ? "" : "go"}" data-act="pack-bag" data-id="${esc(who)}" data-day="${esc(day)}" data-on="${done ? "" : 1}" aria-pressed="${done}">${done ? "✓ " : ""}${this.t("packed")}</button>` : ""}</div>`;
       }).join("")}`;
     }).join("");
     const off = settings.school_off >= today && this.t("offUntil", { day: this.date(settings.school_off) });
@@ -30,7 +30,7 @@ export const withSchool = (Base) => class extends Base {
   showLessons() {
     const { lessons, settings } = this.data;
     const people = [...new Set(lessons.map((r) => r.who))].sort((a, b) => (this.who(a) || a).localeCompare(this.who(b) || b));
-    const row = (r) => `<button class="parcel" data-act="lesson" data-id="${esc(r.id)}"><span class="t"><b>${r.at ? `${esc(r.at)} ` : ""}${esc(r.name)}</b>${r.bag || r.weeks ? `<small>${r.weeks ? `${this.t(r.weeks)}${r.bag ? " · " : ""}` : ""}${r.bag ? `🎒 ${esc(r.bag)}` : ""}</small>` : ""}</span></button>`;
+    const row = (r) => `<button class="parcel" data-act="lesson" data-id="${esc(r.id)}"><span class="t"><b>${r.at ? `${esc(this.at(r.at))} ` : ""}${esc(r.name)}</b>${r.bag || r.weeks ? `<small>${r.weeks ? `${this.t(r.weeks)}${r.bag ? " · " : ""}` : ""}${r.bag ? `🎒 ${esc(r.bag)}` : ""}</small>` : ""}</span></button>`;
     this.open(`${this.head(`🎒 ${this.t("school")}`)}${people.map((who) => `<h3>👤 ${esc(this.who(who) || who)}</h3>${[0, 1, 2, 3, 4, 5, 6].map((n) => {
       const rows = lessons.filter((r) => r.who === who && r.days.includes(n)).sort((a, b) => (a.at || "99").localeCompare(b.at || "99") || a.name.localeCompare(b.name));
       return rows.length ? `<p class="sub">${esc(this.weekday(n))}</p>${rows.map(row).join("")}` : "";
