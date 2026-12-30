@@ -1,5 +1,6 @@
 // Alle tekster på dansk og engelsk: nøgle: [dansk, engelsk]
 export const TEXT = {
+  overlap: ["Overlapper en anden aftale", "Overlaps another event"],
   settings: ["Indstillinger", "Settings"], menu: ["Menu", "Menu"], close: ["Luk", "Close"], save: ["Gem", "Save"], cancel: ["Annullér", "Cancel"], remove: ["Slet", "Delete"], sure: ["Tryk igen", "Tap again"], name: ["Navn", "Name"], none: ["Ingen", "None"], undo: ["Fortryd", "Undo"], edit: ["Ret", "Edit"],
   loading: ["Henter …", "Loading …"], off: ["PostMate er ikke startet. Prøv igen om lidt.", "PostMate hasn't started. Try again shortly."],
   hall: ["Gangskærm", "Hallway screen"], leave: ["Luk gangskærm", "Leave hallway screen"],
@@ -104,3 +105,15 @@ export const TEXT = {
 };
 
 export const say = (lang, key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, () => v), TEXT[key][lang]);
+
+// Kalenderens klokkeslæt er lokale HH:MM. Blanke ender er dele af flerdagesaftaler.
+export function overlaps(event, rows) {
+  if (event.all_day || (!event.from && !event.to)) return false;
+  const start = event.from || "00:00", end = event.to || "24:00";
+  if (start >= end) return false;
+  return rows.some((other) => {
+    if (other === event || other.day !== event.day || other.all_day || (!other.from && !other.to)) return false;
+    const a = other.from || "00:00", b = other.to || "24:00";
+    return a < b && a < end && start < b;
+  });
+}
