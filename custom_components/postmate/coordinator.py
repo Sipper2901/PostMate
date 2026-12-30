@@ -35,6 +35,7 @@ from .const import (
     ANSWER,
     BACKUP,
     BAG,
+    CANT,
     CARED,
     DOMAIN,
     FED,
@@ -44,6 +45,7 @@ from .const import (
     OUT,
     PANEL_URL,
     PILL,
+    RIDE,
     SERVED,
     SIGNAL,
     SOLVED,
@@ -251,6 +253,27 @@ SAY = {
     "bought": ("{who} har købt: {what}", "{who} bought: {what}"),
     "pot_full": ("I nåede det! {what}", "You made it! {what}"),
     "pot_text": ("I har sparet {n} point op sammen", "You have saved up {n} points together"),
+    "pot_all": (
+        "Alles point talte med: {n} i alt",
+        "Everyone's points counted: {n} in total",
+    ),
+    "bring": ("Bring {name}", "Drop off {name}"),
+    "fetch": ("Hent {name}", "Pick up {name}"),
+    "bring_who": ("Hvem bringer {name}?", "Who can drop off {name}?"),
+    "fetch_who": ("Hvem henter {name}?", "Who can pick up {name}?"),
+    "ride_title": ("🚗 {what} {time}", "🚗 {what} {time}"),
+    "ride_mine": ("Jeg tager den", "I'll do it"),
+    "ride_cant": ("Jeg kan ikke", "I can't"),
+    "ride_none": ("Ingen har den endnu", "No one has it yet"),
+    "ride_sorry": ("{who} kan ikke", "{who} can't make it"),
+    "ride_yours": ("🚗 Den er din: {what} {time}", "🚗 It's yours: {what} {time}"),
+    "ride_over": ("🚗 {who} tager den: {what} {time}", "🚗 {who} will do it: {what} {time}"),
+    "ride_off": ("🚗 Aflyst: {what} {time}", "🚗 Cancelled: {what} {time}"),
+    "v_ride": ("{who}: {what} klokken {time}", "{who}: {what} at {time}"),
+    "v_no_ride": (
+        "Der er ingen tur for {name} {day}.",
+        "There is no drop-off or pick-up for {name} {day}.",
+    ),
     "wished": ("{who} ønsker sig {what}", "{who} wishes for {what}"),
     "wished_text": ("Åbn butikken for at sætte en pris", "Open the shop to set a price"),
     "wish_on": ("Dit ønske er i butikken: {what}", "Your wish is in the shop: {what}"),
@@ -344,6 +367,16 @@ SENTENCES = {
         "hvad skal {who} have med [i skole] i morgen",
         "what does {who} need to bring [to school] tomorrow",
     ],
+    "ride": [
+        "hvem (henter|bringer|afleverer) {name} [i dag]",
+        "who (picks up|collects|drops off) {name} [today]",
+        "who is (picking up|collecting|dropping off) {name} [today]",
+    ],
+    "ride_next": [
+        "hvem (henter|bringer|afleverer) {name} i morgen",
+        "who (picks up|collects|drops off) {name} tomorrow",
+        "who is (picking up|collecting|dropping off) {name} tomorrow",
+    ],
     "stars": [
         "hvor mange (stjerner|point|xp) har {who}",
         "how many (stars|points|xp) does {who} have",
@@ -392,6 +425,8 @@ class PostMate:
                 "gifts",
                 "sick",
                 "pets",
+                "rides",
+                "swaps",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -459,6 +494,13 @@ class PostMate:
         out = problems.phones(self.hass, chosen)
         if self._bins_late:
             out["bins"] = (problems.DAY, {})
+        for calendar in self._late:
+            state = self.hass.states.get(calendar)
+            name = state.name if state else calendar
+            out[f"calendar:{calendar}"] = (problems.DAY, {"name": name})
+        for key, (_, hours) in self._pause.items():
+            if hours >= 6:  # et enkelt nej er ikke et problem
+                out[f"carrier:{key}"] = (problems.DAY, {"name": carriers.NAMES[key]})
         return out
 
     async def _start(self) -> None:
@@ -515,6 +557,7 @@ class PostMate:
                 "PostMate",
                 f"/{PANEL_URL}",
                 today=self.for_today,
+                night=self.for_night,
                 setup=self.setup,
                 use_setup=self.use_setup,
                 trip=self.trip,
@@ -588,10 +631,132 @@ class PostMate:
             for key in self.book.missing(None, self.today + timedelta(days=1))
         ]  # fmt: skip
         rows += [
+            {"id": f"ride-{ride['id']}", "icon": "🚗", "text": self._ride_text(ride),
+             "note": self.name(ride["who"]) or self.say("ride_none"),
+             "when": self._ride_at(ride).isoformat()}
+            for ride in self.trips(self.today)
+            if self._ride_at(ride) > self.now
+        ]  # fmt: skip
+        rows += [
             {"id": f"care-{care}", "icon": "🐾", "text": self._care_text(key, care)}
             for key, care in self.book.care_soon(self.today, 1)
         ]
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
+
+    def for_night(self) -> list[dict[str, Any]]:
+        """Det, der skal ordnes, før man går i seng: skraldespand, tasker, kufferter og opgaver."""
+        tasks = {t["id"] for t in self.due()}
+        rows = [
+            {k: row.get(k) or "" for k in ("icon", "text", "note")}
+            for row in self.for_today()
+            if row["id"] in tasks or row["id"].split("-")[0] in ("waste", "bag", "case")
+        ]
+        tomorrow = self.today + timedelta(days=1)
+        rows += [
+            {"icon": "🚗", "text": f"{self._ride_text(ride)} {self._ride_when(ride)}",
+             "note": self.name(ride["who"]) or self.say("ride_none")}
+            for ride in self.trips(tomorrow)
+        ]  # fmt: skip
+        return rows[:12]
+
+    # --- hente og bringe -------------------------------------------------------------------
+
+    def trips(self, day: date) -> list[dict[str, Any]]:
+        """Dagens ture, der ikke er aflyst. Er I på rejse, er der ingen."""
+        if self.book.away:
+            return []
+        return [r for r in self.book.rides_on(day) if not r["off"]]
+
+    def _ride_at(self, ride: Mapping[str, Any]) -> datetime:
+        return datetime.fromisoformat(f"{ride['day']}T{ride['at']}").replace(tzinfo=self.zone)
+
+    def _ride_text(self, ride: Mapping[str, Any]) -> str:
+        place = f" ({ride['place']})" if ride["place"] else ""
+        return self.say(ride["what"], name=ride["name"]) + place
+
+    def _ride_when(self, ride: Mapping[str, Any]) -> str:
+        return self.when(f"{ride['day']}T{ride['at']}")
+
+    def _drivers(self, but: str = "") -> list[str]:
+        """De voksnes egne telefoner, eller de fælles, når ingen har en."""
+        kids = self.book.settings["kids"]
+        own = self._own_phones(w for w in self.own_phones() if w not in kids and w != but)
+        mine = self._own_phones([but, *kids])
+        return own or [p for p in self.book.settings["phones"] if p not in mine]
+
+    async def _remind_rides(self, since: datetime, now: datetime) -> None:
+        """Sig til i god tid til den, der har turen. Har ingen den, bliver alle voksne spurgt."""
+        early = timedelta(minutes=self.book.settings["ride_early"])
+        for ride in self.trips(self.today) if early else ():
+            if not since < self._ride_at(ride) - early <= now:
+                continue
+            if ride["who"]:
+                await self._push_ride(ride, self._phones_to(ride["who"], "")[1])
+            else:
+                await self._ask_ride(ride)
+
+    async def remind_open_rides(self) -> None:
+        """Aftenen før: de ture, ingen har."""
+        for ride in self.trips(self.today + timedelta(days=1)):
+            if not ride["who"]:
+                await self._ask_ride(ride)
+
+    async def _push_ride(self, ride: Mapping[str, Any], phones: list[str]) -> None:
+        what = self.say(ride["what"], name=ride["name"])
+        title = self.say("ride_title", what=what, time=self._ride_when(ride))
+        actions = [{"action": f"{CANT}{ride['id']}:{ride['day']}", "title": self.say("ride_cant")}]
+        await self._push(title, ride["place"] or self.name(ride["who"]) or "PostMate",
+                         f"postmate-ride-{ride['id']}", actions, phones,
+                         f"/{PANEL_URL}?rides=1", "now")  # fmt: skip
+
+    async def _ask_ride(self, ride: Mapping[str, Any], but: str = "") -> None:
+        """Spørg de andre voksne, om de kan tage turen."""
+        title = self.say("ride_title", what=self.say(ride["what"] + "_who", name=ride["name"]),
+                         time=self._ride_when(ride))  # fmt: skip
+        name = self.name(but)
+        text = self.say("ride_sorry", who=name) if name else self.say("ride_none")
+        actions = [{"action": f"{RIDE}{ride['id']}:{ride['day']}", "title": self.say("ride_mine")}]
+        await self._push(title, " · ".join(x for x in (text, ride["place"]) if x),
+                         f"postmate-ride-{ride['id']}", actions, self._drivers(but),
+                         f"/{PANEL_URL}?rides=1", "now")  # fmt: skip
+
+    async def swap_ride(self, key: Any, day: Any, who: Any, by: str) -> None:
+        """En anden tager turen den dag. Dem, det angår, får besked."""
+        old = self.book.ride_on(key, day, self.today)
+        new = self.book.swap_ride(key, day, who, self.today)
+        await self.changed()
+        if (new["who"], new["off"]) == (old["who"], old["off"]) or self.book.away:
+            return
+        if not new["who"] and not new["off"]:
+            await self._ask_ride(new, by or old["who"])
+            return
+        what, time = self.say(new["what"], name=new["name"]), self._ride_when(new)
+        told = {new["who"]: "ride_yours", old["who"]: "ride_over"} if new["who"] else {
+            old["who"]: "ride_off"
+        }  # fmt: skip
+        for person, line in told.items():
+            if person and person != by:
+                title = self.say(line, who=self.name(new["who"]) or "?", what=what, time=time)
+                await self._push(title, new["place"] or "PostMate", f"postmate-ride-{key}",
+                                 phones=self._own_phones([person]),
+                                 url=f"/{PANEL_URL}?rides=1")  # fmt: skip
+
+    async def _ride_pressed(self, action: str, by: str) -> None:
+        """Knapperne på beskeden. Det første svar gælder."""
+        take = action.startswith(RIDE)
+        key, _, day = action.removeprefix(RIDE if take else CANT).partition(":")
+        ride = self.book.ride_on(key, day, self.today)
+        if take and by and not ride["who"] and not ride["off"]:
+            await self.swap_ride(key, day, by, by)
+        elif take and by and ride["who"] not in ("", by):
+            what = self.say(ride["what"], name=ride["name"])
+            title = self.say("ride_over", who=self.name(ride["who"]) or "?", what=what,
+                             time=self._ride_when(ride))  # fmt: skip
+            await self._push(title, ride["place"] or "PostMate", f"postmate-ride-{key}",
+                             phones=self._own_phones([by]),
+                             url=f"/{PANEL_URL}?rides=1")  # fmt: skip
+        elif not take and ride["who"] and by in ("", ride["who"]):
+            await self.swap_ride(key, day, "", by)
 
     @property
     def bag_day(self) -> date:
@@ -628,6 +793,11 @@ class PostMate:
             {"icon": "🎒", "text": r["name"], "note": self.name(r["who"]), "words": r["bag"],
              "url": f"{url}?school=1"}
             for r in self.book.lessons.values()
+        ]  # fmt: skip
+        rows += [
+            {"icon": "🚗", "text": self._ride_text(r), "note": self.name(r["who"]),
+             "url": f"{url}?rides=1"}
+            for r in self.book.rides.values()
         ]  # fmt: skip
         rows += [  # medicin er privat og kan ikke søges frem
             {"icon": "🧳", "text": c["name"], "words": " ".join(t["text"] for t in c["things"]),
@@ -703,6 +873,10 @@ class PostMate:
                 {"icon": "🎒", "text": self._bag_text(who, bags), "day": day.isoformat()}
                 for who, bags in self.book.bags(day).items()
             ]
+            for ride in self.trips(day):
+                who = self.name(ride["who"]) or self.say("ride_none")
+                rows.append({"icon": "🚗", "text": f"{self._ride_text(ride)}: {who}",
+                             "day": ride["day"], "time": ride["at"]})  # fmt: skip
         return [r for r in rows if r["day"] <= last]
 
     def day_name(self, day: str) -> str:
@@ -867,6 +1041,8 @@ class PostMate:
                 return self.say("v_no_bag", who=self.name(who), day=when)
             things = listed(list(dict.fromkeys(bags)), self.danish)
             return self.say("v_bag", who=self.name(who), what=things, day=when)
+        if what in ("ride", "ride_next"):
+            return self._say_ride(slots.get("name", ""), what == "ride_next")
         wanted = slots.get("who", "").casefold()
         for kid in self.book.settings["players"]:
             if wanted and same_person(wanted, self.name(kid)):
@@ -879,6 +1055,18 @@ class PostMate:
                 at = level(self.book.measure(kid, self.today)["xp"])
                 return self.say(key, who=self.name(kid), n=stars, money=money, level=at)
         return self.say("v_no_kid")
+
+    def _say_ride(self, name: str, tomorrow: bool) -> str:
+        day, wanted = self.today + timedelta(days=int(tomorrow)), name.casefold().strip()
+        rows = [r for r in self.trips(day) if wanted and wanted in r["name"].casefold()]
+        if not rows:
+            return self.say("v_no_ride", name=name, day=self.day_name(day.isoformat()))
+        lines = [
+            self.say("v_ride", who=self.name(r["who"]) or self.say("ride_none"),
+                     what=self._ride_text(r), time=r["at"])
+            for r in rows
+        ]  # fmt: skip
+        return f"{'. '.join(lines)}."
 
     async def _say_list(self, text: str, wanted: str) -> str:
         """Et punkt på en huskeliste med stemmen. Er der flere, skal man sige, hvilken."""
@@ -1245,6 +1433,12 @@ class PostMate:
             "lessons": [{"id": k, **x} for k, x in self.book.lessons.items()],
             "school": self.school(),
             "packed": self.book.packed,
+            "rides": [{"id": k, **r} for k, r in self.book.rides.items()],
+            "trips": [
+                {"day": day.isoformat(), "rows": rows}
+                for day in (self.today + timedelta(days=n) for n in range(7))
+                if (rows := self.book.rides_on(day))
+            ],
             "cases": [{"id": k, **c} for k, c in self.book.cases.items()],
             "lists": [{"id": k, **r} for k, r in self.book.lists.items()],
             "shop": [
@@ -1381,6 +1575,7 @@ class PostMate:
                 await self.remind_waste()
             if local.hour == settings["school_hour"]:
                 await self.remind_bags()
+                await self.remind_open_rides()
             if local.hour == CASE_HOUR:
                 await self.remind_cases()
                 await self.remind_lists_early()
@@ -1813,6 +2008,11 @@ class PostMate:
                 for who, bags in self.book.bags(self.today).items()
                 if phone in self._bag_phones(who)
             ]
+            rows += [
+                f"🚗 {ride['at']} {self._ride_text(ride)}"
+                for ride in self.trips(self.today)
+                if phone in (self._phones_to(ride["who"], "")[1] if ride["who"] else [phone])
+            ]
         if self.book.settings["tasks"]:
             rows += [self._task_line(t) for t in self.due() if phone in self._phones_for(t)]
         rows += [
@@ -2006,6 +2206,8 @@ class PostMate:
             self.hass.bus.async_fire("postmate_family_challenge", {"who": list(won), "text": how})
             phones = self._own_phones(won) or self.book.settings["phones"]
             self._later(self.say("team_met"), text, "postmate-team", None, phones, "", "game")
+        for pot in self.book.reached(self.today):
+            self._pot_full(pot["id"], pot)
         together = self.book.goal(self.today)
         for who, row in self.book.standing(self.today).items():
             new = [TROPHIES[key] for key in self.book.check_won(who, self.today)]
@@ -2330,14 +2532,16 @@ class PostMate:
         pot, full = self.book.pot(key), self.book.put(key, who, points, by, self.today)
         await self.changed()
         if full:
-            what = f"{pot['icon']} {pot['name']}"
-            self.hass.bus.async_fire("postmate_pot_full", {"name": what, "points": pot["price"]})
-            settings = self.book.settings
-            phones = self._own_phones(settings["players"]) or settings["phones"]
-            title = self.say("pot_full", what=what)
-            text = self.say("pot_text", n=pot["price"])
-            self._later(title, text, f"postmate-pot-{key}", None, phones, "", "game")
+            self._pot_full(key, pot)
         return full
+
+    def _pot_full(self, key: str, pot: Mapping[str, Any]) -> None:
+        what, settings = f"{pot['icon']} {pot['name']}", self.book.settings
+        self.hass.bus.async_fire("postmate_pot_full", {"name": what, "points": pot["price"]})
+        phones = self._own_phones(settings["players"]) or settings["phones"]
+        text = self.say("pot_all" if pot["auto"] else "pot_text", n=pot["price"])
+        tag = f"postmate-pot-{key}"
+        self._later(self.say("pot_full", what=what), text, tag, None, phones, "", "game")
 
     async def wish(self, raw: Mapping[str, Any], by: str) -> None:
         row = self.book.wish(raw, by, self.today)
@@ -2624,6 +2828,7 @@ class PostMate:
         since, now = self._clock, self.now
         self._clock = now
         await self._remind_lists_clock(since, now)
+        await self._remind_rides(since, now)
         if self.book.away or not self.book.settings["tasks"]:
             return
 
@@ -2692,6 +2897,8 @@ class PostMate:
                 day, _, who = action.removeprefix(BAG).partition(":")
                 self.book.pack_bag(who, day, self.today)
                 await self.changed()
+            elif action.startswith((RIDE, CANT)):
+                await self._ride_pressed(action, by)
             elif action.startswith(FED):
                 key, _, meal = action.removeprefix(FED).partition(":")
                 await self.feed(key, meal, True, by)

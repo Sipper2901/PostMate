@@ -10,7 +10,7 @@ const root = new URL("../custom_components/postmate/", import.meta.url);
 const read = (name) => fs.readFileSync(new URL(name, root), "utf8");
 
 test("alle tekster findes på begge sprog og bliver brugt", () => {
-  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/votes.js") + read("frontend/sitter.js") + read("frontend/lists.js") + read("frontend/gifts.js") + read("frontend/sick.js") + read("frontend/pets.js");
+  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/votes.js") + read("frontend/sitter.js") + read("frontend/lists.js") + read("frontend/gifts.js") + read("frontend/sick.js") + read("frontend/pets.js") + read("frontend/rides.js");
   for (const [key, pair] of Object.entries(TEXT)) {
     assert.equal(pair.length, 2, key);
     assert.ok(pair.every(Boolean), key);
@@ -27,7 +27,7 @@ test("alle tekster findes på begge sprog og bliver brugt", () => {
   for (const [, key] of code.matchAll(/say\([\w.]+, "(\w+)"/g)) assert.ok(TEXT[key], key);
 });
 test("fejlkoder har en tekst", () => {
-  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "votes.py", "sitter.py", "lists.py", "gifts.py", "sick.py", "pets.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
+  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "votes.py", "sitter.py", "lists.py", "gifts.py", "sick.py", "pets.py", "rides.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
 });
 test("kurven over temperaturen bliver på billedet", () => {
   const row = (at, heat) => ({ at, heat });

@@ -19,18 +19,26 @@ export const withTogether = (Base) => class extends Base {
     const rows = pots.map((p) => {
       const have = Object.values(p.paid).reduce((a, b) => a + b, 0);
       const who = Object.entries(p.paid).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${esc(this.who(id) || id)} ${this.num(n)}`).join(" · ");
+      if (p.auto) return this.goalRow(p, have, who);
       return `<div class="pot"><b>${esc(p.icon)} ${esc(p.name)}</b>${this.meter(have, 0, p.price)}<small>${p.day ? this.t("goalMet") : this.t("potHave", { have: this.num(have), want: this.num(p.price) })}${who ? ` · ${who}` : ""}</small>
         <div class="acts">${p.day ? "" : `<button class="btn go" data-act="put" data-id="${esc(p.id)}">⭐ ${this.t("putIn")}</button>`}${this.grown ? `${p.day ? `<button class="btn go" data-act="remove_pot" data-id="${esc(p.id)}">✓ ${this.t("potUsed")}</button>` : `<button class="btn" data-act="pot" data-id="${esc(p.id)}" aria-label="${this.t("editItem", { name: p.name })}">✏️</button>`}` : ""}</div></div>`;
     });
     return `<section class="card"><h2><span>🐷 ${this.t("pots")}</span>${this.grown ? `<button data-act="pot" aria-label="${this.t("addPot")}">＋</button>` : ""}</h2>${rows.join("") || `<p class="sub">${this.t("noPots")}</p><div class="acts"><button class="btn" data-act="pot">＋ ${this.t("addPot")}</button></div>`}</section>`;
   }
 
+  /** Familiens mål: alles point tæller med af sig selv, og ingen betaler. */
+  goalRow(p, have, who) {
+    const done = p.day && this.grown;
+    return `<div class="pot"><b>${esc(p.icon)} ${esc(p.name)}</b> <span class="who">👨‍👩‍👧 ${this.t("famGoal")}</span>${this.meter(have, 0, p.price)}<small>${p.day ? this.t("goalMet") : this.t("potHave", { have: this.num(have), want: this.num(p.price) })}${who ? ` · ${who}` : ""}</small>
+      ${this.grown ? `<div class="acts">${done ? `<button class="btn go" data-act="remove_pot" data-id="${esc(p.id)}">✓ ${this.t("goalUsed")}</button>` : `<button class="btn" data-act="pot" data-id="${esc(p.id)}" aria-label="${this.t("editItem", { name: p.name })}">✏️</button>`}</div>` : ""}</div>`;
+  }
+
   potForm(id) {
     const p = this.data.pots.find((x) => x.id === id) || { icon: "🎡", name: "", price: "" };
     this.open(`${this.head(p.id ? this.t("editItem", { name: p.name }) : this.t("addPot"))}<form><label>${this.t("potFor")}<input name="name" maxlength="80" value="${esc(p.name)}" required placeholder="${this.t("potIdea")}"></label><div class="two"><label>${this.t("icon")}<input name="icon" maxlength="8" value="${esc(p.icon)}"></label><label>${this.t("price")}<input name="price" type="number" inputmode="numeric" min="1" max="1000000" value="${p.price}" required></label></div>${this.chips()}
-      ${p.id ? `<small>${this.t("potBack")}</small>` : ""}${this.buttons(p.id ? `<button class="btn bad" type="button" data-act="remove_pot" data-id="${esc(p.id)}">${this.t("remove")}</button>` : "")}</form>`);
+      ${p.id ? `<small>${this.t(p.auto ? "goalDrop" : "potBack")}</small>` : `<h3>${this.t("potHow")}</h3><div class="pails">${[["", "potPay"], ["1", "potAuto"]].map(([v, key]) => `<label><input type="radio" name="auto" value="${v}" ${v ? "" : "checked"}>${this.t(key)}</label>`).join("")}</div><small>${this.t("potHowHint")}</small>`}${this.buttons(p.id ? `<button class="btn bad" type="button" data-act="remove_pot" data-id="${esc(p.id)}">${this.t("remove")}</button>` : "")}</form>`);
     this.onSave = async (data) => {
-      if (await this.do("pot", { pot: { id: p.id || "", icon: data.get("icon"), name: data.get("name"), price: data.get("price") } })) this.dialog.close();
+      if (await this.do("pot", { pot: { id: p.id || "", icon: data.get("icon"), name: data.get("name"), price: data.get("price"), auto: !!data.get("auto") } })) this.dialog.close();
     };
   }
 

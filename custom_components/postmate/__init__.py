@@ -366,6 +366,21 @@ async def _school_off(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _ride(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_ride(data["ride"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_ride(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_ride(data["id"])
+    await mate.changed()
+
+
+async def _swap_ride(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.swap_ride(data["id"], data["day"], data["who"], data["by"])
+
+
 async def _pill(mate: PostMate, data: dict[str, Any]) -> Any:
     key = mate.book.save_pill(data["pill"], data["by"], mate.local)
     await mate.changed()
@@ -631,6 +646,9 @@ ACTIONS: dict[str, Action] = {
     "remove_lesson": _remove_lesson,
     "pack_bag": _pack_bag,
     "school_off": _school_off,
+    "ride": _ride,
+    "remove_ride": _remove_ride,
+    "swap_ride": _swap_ride,
     "pill": _pill,
     "take_pill": _take_pill,
     "remove_pill": _remove_pill,

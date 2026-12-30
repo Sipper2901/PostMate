@@ -95,7 +95,7 @@ export const withSick = (Base) => class extends Base {
   async copySick(id) {
     const s = this.data.sick.find((x) => x.id === id);
     if (!s) return;
-    const text = [`${this.who(s.who)}, ${this.t0("sickSince", { day: this.dayName(s.since) })}`, ...s.rows.map((r) => `${this.sickAt(r.at)}: ${this.sickLine(r)}`)].join("\n");
+    const text = [`${this.who(s.who) || s.who}, ${this.t0("sickSince", { day: this.dayName(s.since) })}`, ...s.rows.map((r) => `${this.sickAt(r.at)}: ${this.sickLine(r)}`)].join("\n");
     try {
       await navigator.clipboard.writeText(text);
       this.toast(this.t0("sickCopied"));

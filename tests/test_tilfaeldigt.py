@@ -54,7 +54,7 @@ def _points(rnd: random.Random, book: Book, now: datetime) -> None:
         book.serve(row, rnd.random() < 0.5, ANNA)
     elif what == 6:
         price = rnd.choice([1, 50_000, 1_000_000])
-        book.save_pot({"name": LONG, "price": price}, ANNA, today)
+        book.save_pot({"name": LONG, "price": price, "auto": rnd.random() < 0.5}, ANNA, today)
     elif what <= 8:
         book.put(pot, who, max(1, book.balance(who)), ANNA, today)
     elif what == 9:
@@ -64,6 +64,7 @@ def _points(rnd: random.Random, book: Book, now: datetime) -> None:
     book.check_won(who, today)
     book.dare_won(today)
     book.team_won(today)
+    book.reached(today)
 
 
 def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
@@ -111,6 +112,15 @@ def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
         book.save_birthday({"name": LONG, "day": "2000-02-29"})
     elif what == 9:
         book.save_lesson({"who": KID, "name": LONG, "days": [0, 4], "bag": "Tøj", "at": "08:00"})
+        ride = {"what": "fetch", "name": LONG, "place": LONG, "at": "15:30", "days": [0, 2, 4]}
+        ride = book.save_ride({**ride, "who": rnd.choice([*PEOPLE, ""])})
+        when = today + timedelta(days=rnd.choice([0, 1, 7]))
+        if book.rides_on(when):
+            book.swap_ride(
+                rnd.choice([ride, *book.rides]), when, rnd.choice([BO, "", "off"]), today
+            )
+        if rnd.random() < 0.3:
+            book.remove_ride(ride)
         book.pack_bag(KID, today, today)
         book.save_machine({"id": "sensor.opvask", "text": "Tøm", "who": [ANNA, KID]}, "")
         book.machine_done("sensor.opvask", [KID], today)

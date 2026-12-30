@@ -1,6 +1,8 @@
 """Det, man er fælles om: en opsparing af point, ønsker til butikken og pakker med opgaver.
 
-pots: {id: {icon, name, price, paid: {person: point}, day}}. day er dagen, hvor den blev fuld.
+pots: {id: {icon, name, price, paid: {person: point}, day, auto, made}}. day er dagen, hvor den
+blev fuld. auto: et familiemål, hvor det, alle tjener efter made, tæller med af sig selv, og ingen
+skal betale.
 wishes: {id: {icon, name, who, day}}.
 packs: {id: {icon, name, rows: [{text, stars, xp}]}}. None: ikke fyldt endnu.
 """
@@ -22,6 +24,9 @@ class Together:
 
     def open_together(self, data: Mapping[str, Any]) -> None:
         self.pots: dict[str, dict[str, Any]] = data.get("pots") or {}
+        for pot in self.pots.values():  # fra før, der var familiemål
+            pot.setdefault("auto", False)
+            pot.setdefault("made", "")
         self.wishes: dict[str, dict[str, Any]] = data.get("wishes") or {}
         self.packs: dict[str, dict[str, Any]] | None = data.get("packs")
 
@@ -51,7 +56,8 @@ class Together:
     def save_pot(self, raw: Mapping[str, Any], by: str, today: date) -> str:
         self.grown(by)
         key = str(raw.get("id") or "")
-        old = self.pot(key) if key else {"paid": {}, "day": None}
+        now = today.isoformat()
+        old = self.pot(key) if key else {"paid": {}, "day": None, "made": now}
         if not key and len(self.pots) >= MAX_POTS:
             raise BookError("full")
         if not (name := text(raw.get("name"))):
@@ -67,13 +73,17 @@ class Together:
             "name": name,
             "price": price,
             "paid": old["paid"],
-            "day": (old["day"] or today.isoformat()) if price == saved else None,
+            "day": (old["day"] or now) if price == saved else None,
+            "auto": bool(old["auto"] if key in self.pots else raw.get("auto")),
+            "made": old["made"],
         }
         return key
 
     def put(self, key: Any, who: Any, points: Any, by: str, today: date) -> bool:
         """Læg point i. Aldrig flere, end der mangler. Svarer med, om den nu er fuld."""
         pot = self.pot(key)
+        if pot["auto"]:
+            raise BookError("autoPot")
         kids = self.settings["kids"]
         if who not in self.settings["players"] or (by in kids and who != by):
             raise BookError("buyer")
@@ -91,16 +101,39 @@ class Together:
         return count == left
 
     def remove_pot(self, key: Any, by: str, today: date) -> dict[str, int]:
-        """Er den fuld, er den brugt. Ellers får alle deres point igen. Svarer med dem."""
+        """Er den fuld, er den brugt. Ellers får alle det, de har betalt, igen. Svarer med det."""
         self.grown(by)
         pot = self.pot(key)
-        back = {} if pot["day"] else dict(pot["paid"])
+        back = {} if pot["day"] or pot["auto"] else dict(pot["paid"])
         for who, count in back.items():
             self._row(who, count, 0, f"{pot['icon']} {pot['name']}", today)
             tally = self._tally(who)
             tally["spent"] = max(0, tally["spent"] - count)
         del self.pots[str(key)]
         return back
+
+    # --- familiemål ------------------------------------------------------------------------
+
+    def count_in(self, row: Mapping[str, Any], sign: int = 1) -> None:
+        """Det, en har tjent, tæller med i familiens mål, eller gør det alligevel ikke."""
+        for pot in self.pots.values():
+            if not pot["auto"] or pot["day"] or row["day"] < pot["made"] or not row["stars"]:
+                continue
+            paid = pot["paid"]
+            left = pot["price"] - sum(paid.values())
+            have = paid.get(row["who"], 0)
+            paid[row["who"]] = max(0, have + min(left, sign * row["stars"]))
+
+    def reached(self, today: date) -> list[dict[str, Any]]:
+        """De mål, familien lige har nået. Hvert mål kommer kun med én gang."""
+        new = [
+            {"id": key, **pot}
+            for key, pot in self.pots.items()
+            if pot["auto"] and not pot["day"] and sum(pot["paid"].values()) >= pot["price"]
+        ]
+        for row in new:
+            self.pots[row["id"]]["day"] = today.isoformat()
+        return new
 
     # --- ønsker ----------------------------------------------------------------------------
 
@@ -194,12 +227,13 @@ class Together:
             price = whole(pot["price"], 1, 1_000_000)
             if not price or "" in paid or sum(paid.values()) > price or not text(pot["name"]):
                 raise BookError("backup")
-            when, full = day(pot["day"]), sum(paid.values()) == price
-            if full and not when:
+            when, full, auto = day(pot["day"]), sum(paid.values()) == price, bool(pot["auto"])
+            if full and not when and not auto:
                 raise BookError("backup")
             self.pots[known(key)] = {
                 "icon": text(pot["icon"], 8), "name": text(pot["name"]), "price": price,
-                "paid": paid, "day": when if full else None,
+                "paid": paid, "day": when if full else None, "auto": auto,
+                "made": day(pot["made"]) or "",
             }  # fmt: skip
         for key, wish in list(raw.wishes.items())[:MAX_WISHES]:
             self.wishes[known(key)] = {

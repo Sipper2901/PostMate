@@ -10,6 +10,7 @@ import { withSick } from "./sick.js";
 import { withPills } from "./pills.js";
 import { withSitter } from "./sitter.js";
 import { withVotes } from "./votes.js";
+import { withRides } from "./rides.js";
 import { withSchool } from "./school.js";
 import { withTogether } from "./together.js";
 import { hubTitle, offerUndo, openHub } from "./hub.js";
@@ -619,7 +620,7 @@ class Plain extends HTMLElement {
   }
 
   noteCard() {
-    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.people().length > 1 || this.grown ? `<div class="acts">${this.people().length > 1 ? `<button class="btn" data-act="new-vote">🗳️ ${this.t("newVote")}</button>` : ""}${this.grown ? `<button class="btn" data-act="sitter">🧸 ${this.t("sitter")}</button>` : ""}</div>` : ""}<div class="acts"><button class="btn" data-act="gifts">💡 ${this.t("gifts")}</button>${this.people().length ? `<button class="btn" data-act="sick">🤒 ${this.t("sick")}</button>` : ""}${this.data.pets.length ? "" : `<button class="btn" data-act="pets">🐾 ${this.t("addPet")}</button>`}</div>${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}${this.data.pills.length || !this.people().length || !this.grown ? "" : `<div class="acts"><button class="btn" data-act="pills">💊 ${this.t("addPills")}</button></div>`}${this.data.lists.length ? "" : `<div class="acts"><button class="btn" data-act="new-list">🗒️ ${this.t("addList")}</button></div>`}${this.data.cases.length ? "" : `<div class="acts"><button class="btn" data-act="cases">🧳 ${this.t("addCases")}</button></div>`}</section>`;
+    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.people().length > 1 || this.grown ? `<div class="acts">${this.people().length > 1 ? `<button class="btn" data-act="new-vote">🗳️ ${this.t("newVote")}</button>` : ""}${this.grown ? `<button class="btn" data-act="sitter">🧸 ${this.t("sitter")}</button>` : ""}</div>` : ""}<div class="acts"><button class="btn" data-act="gifts">💡 ${this.t("gifts")}</button>${this.people().length ? `<button class="btn" data-act="sick">🤒 ${this.t("sick")}</button>` : ""}${this.data.pets.length ? "" : `<button class="btn" data-act="pets">🐾 ${this.t("addPet")}</button>`}</div>${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}${this.data.rides.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="rides">🚗 ${this.t("addRides")}</button></div>`}${this.data.pills.length || !this.people().length || !this.grown ? "" : `<div class="acts"><button class="btn" data-act="pills">💊 ${this.t("addPills")}</button></div>`}${this.data.lists.length ? "" : `<div class="acts"><button class="btn" data-act="new-list">🗒️ ${this.t("addList")}</button></div>`}${this.data.cases.length ? "" : `<div class="acts"><button class="btn" data-act="cases">🧳 ${this.t("addCases")}</button></div>`}</section>`;
   }
 
   people() {
@@ -818,7 +819,7 @@ class Plain extends HTMLElement {
     const start = !set && !this.hasWaste(settings);
     return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => id === "bins" ? say(this.lang, "waste") : ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
       <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<div class="acts"><button class="btn go" data-act="settings">${this.t("choose")}</button>${this.hall ? `<button class="btn" data-act="trash">🗑️ ${this.t("trash")}</button>` : ""}</div>` : ""}</section>` : ""}
-        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.sickCard()}${this.pillCard()}${this.petCard()}${this.dinnerCard()}${this.schoolCard()}${this.caseCard()}${this.homeCard()}${this.listCard()}${this.data.settings.tasks ? this.taskCard() + this.gameCard() : ""}${this.parcelCard()}${this.noteCard()}${this.birthdayCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
+        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.sickCard()}${this.pillCard()}${this.petCard()}${this.dinnerCard()}${this.rideCard()}${this.schoolCard()}${this.caseCard()}${this.homeCard()}${this.listCard()}${this.data.settings.tasks ? this.taskCard() + this.gameCard() : ""}${this.parcelCard()}${this.noteCard()}${this.birthdayCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
   }
 
   // --- tryk, som alle tre har ---
@@ -870,7 +871,7 @@ class Plain extends HTMLElement {
 }
 
 const Home = withLists(withCases(withPills(withSchool(withProof(withTogether(withGame(withGifts(Plain))))))));
-const Base = withPets(withSick(withSitter(withVotes(Home))));
+const Base = withRides(withPets(withSick(withSitter(withVotes(Home)))));
 
 class PostMatePanel extends Base {
   constructor() {
@@ -994,7 +995,7 @@ class PostMatePanel extends Base {
       paste.dispatchEvent(new Event("input"));
       return;
     }
-    if (!["task", "tasks", "note", "dinner", "points", "parcel", "school", "pills", "case", "list", "lists", "pets", "gifts"].some((x) => want.has(x))) return;
+    if (!["task", "tasks", "note", "dinner", "points", "parcel", "school", "pills", "case", "list", "lists", "pets", "gifts", "rides"].some((x) => want.has(x))) return;
     history.replaceState(history.state, "", "/postmate");
     const lane = want.has("points") ? "points" : want.has("task") || want.has("tasks") ? "1" : "";
     this.lane = want.has("lists") ? "lists" : this.data.settings.tasks ? lane : "";
@@ -1006,6 +1007,7 @@ class PostMatePanel extends Base {
     if (parcel) this.showParcel(parcel);
     if (want.has("school")) this.showLessons();
     if (want.has("pills")) this.showPills();
+    if (want.has("rides")) this.showRides();
     if (want.has("pets")) this.showPets();
     if (want.has("gifts")) this.showGifts();
     if (want.get("list")) this.showList(want.get("list"));
@@ -1240,6 +1242,7 @@ class PostMatePanel extends Base {
       <label class="check"><input type="checkbox" name="parcels" ${s.parcels ? "checked" : ""}>${this.t("tellParcels")}</label>
       <label class="check"><input type="checkbox" name="tasks" ${s.tasks ? "checked" : ""}>☑️ ${this.t("useTasks")}</label><label>${this.t("taskHour")}<select name="task_hour">${this.options(hours, String(s.task_hour ?? ""))}</select></label>
       <label>🎒 ${this.t("schoolHour")}<select name="school_hour">${this.options(hours, String(s.school_hour ?? ""))}</select></label>
+      ${this.amount("ride_early", "rideEarly", s.ride_early, 120)}
       <label class="check"><input type="checkbox" name="returns" ${s.returns ? "checked" : ""}>↩️ ${this.t("useReturns")}</label>
       ${this.people().length ? `<details ${s.players.length ? "open" : ""}><summary>🏆 ${this.t("gameSet")}</summary><small>${this.t("whoPlays")} ${this.t("kidHint")}</small>${this.roles(s)}<h3>${this.t("newTasks")}</h3><div class="two">${this.amount("std_points", "points", s.std_points, 1000)}${this.amount("std_xp", "xp", s.std_xp, 500)}</div>
         <label class="check"><input type="checkbox" name="star_check" ${s.star_check ? "checked" : ""}>${this.t("starCheck")}</label><label>${this.t("ownerCheck")}<select name="owner_check">${this.options([["photo", say(this.lang, "ownerPhoto")], ["yes", say(this.lang, "ownerYes")], ["", say(this.lang, "ownerNo")]], s.owner_check)}</select></label>${this.field("starValue", s.star_value || "", 'inputmode="decimal"')}${this.amount("dare_points", "darePoints", s.dare_points, 1000)}${this.amount("team_points", "teamPoints", s.team_points, 1000)}<div class="two">${this.amount("goal_xp", "goalXp", s.goal_xp, 100000)}<label>${this.t("goalText")}<input name="goal_text" maxlength="120" value="${esc(s.goal_text)}" placeholder="${this.t("goalFor")}"></label></div></details>` : ""}
@@ -1415,7 +1418,7 @@ class PostMatePanel extends Base {
     return this.do("settings", {
       settings: {
         calendars: data.getAll("calendar").map((id) => ({ id, color: color(id) })), weather: data.get("weather"), days: data.get("days"),
-        waste_hour: data.get("waste_hour"), morning: data.get("morning"), task_hour: data.get("task_hour"), school_hour: data.get("school_hour"), tasks: data.has("tasks"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), voice: data.has("voice"), shops: data.getAll("shop"), returns: data.has("returns"), birthday_days: data.get("birthday_days"), ...(data.has("std_points") && { ...this.readRoles(form), std_points: data.get("std_points"), std_xp: data.get("std_xp"), goal_xp: data.get("goal_xp"), dare_points: data.get("dare_points"), team_points: data.get("team_points"), goal_text: data.get("goal_text"), star_value: data.get("starValue") || 0, star_check: data.has("star_check"), owner_check: data.get("owner_check") }), track: data.has("track"), ...(data.has("has_mates") && { overview: data.has("overview") }), ...(data.has("has_dinner") && { dinner: data.has("dinner"), dinner_own: data.has("dinner_own") }),
+        waste_hour: data.get("waste_hour"), morning: data.get("morning"), task_hour: data.get("task_hour"), school_hour: data.get("school_hour"), ride_early: data.get("ride_early"), tasks: data.has("tasks"), phones: data.getAll("phone"), parcels: data.has("parcels"), hide: data.has("hide"), voice: data.has("voice"), shops: data.getAll("shop"), returns: data.has("returns"), birthday_days: data.get("birthday_days"), ...(data.has("std_points") && { ...this.readRoles(form), std_points: data.get("std_points"), std_xp: data.get("std_xp"), goal_xp: data.get("goal_xp"), dare_points: data.get("dare_points"), team_points: data.get("team_points"), goal_text: data.get("goal_text"), star_value: data.get("starValue") || 0, star_check: data.has("star_check"), owner_check: data.get("owner_check") }), track: data.has("track"), ...(data.has("has_mates") && { overview: data.has("overview") }), ...(data.has("has_dinner") && { dinner: data.has("dinner"), dinner_own: data.has("dinner_own") }),
         ...(data.has("has_admins") && { admins: data.getAll("admin"), admin_points: data.has("admin_points") }),
         mails: data.getAll("mail").map((id) => ({ id, who: data.get(`who-${id}`) || "" })),
         people: [...form.querySelectorAll("[data-person]")].map((x) => ({ id: x.dataset.person, phone: x.value })).filter((x) => x.phone),
@@ -1458,7 +1461,7 @@ class PostMateCard extends Base {
     if (this.data) {
       const { today, events, parcels } = this.data;
       const rows = events.filter((e) => e.day === today);
-      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.sickCard()}${this.pillCard()}${this.petCard()}${this.dinnerCard()}${this.schoolCard()}${this.caseCard()}${this.listCard(3)}${this.homeCard()}`;
+      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.sickCard()}${this.pillCard()}${this.petCard()}${this.dinnerCard()}${this.rideCard()}${this.schoolCard()}${this.caseCard()}${this.listCard(3)}${this.homeCard()}`;
       if (this.only) body = this.taskCard(Number((this.config || {}).max) || 10);
     }
     this.main.innerHTML = `<ha-card><h2 style="margin:0 0 6px"><button class="link" data-act="page">📬 ${esc((this.config || {}).title || "PostMate")}</button></h2>${body}</ha-card>`;

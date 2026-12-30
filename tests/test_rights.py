@@ -221,6 +221,9 @@ async def test_to_adresser(hass, entry, aioclient_mock, freezer) -> None:  # noq
     # Den ene svarer ikke, så dens gamle dage bliver stående, og den anden kommer med
     assert mate.waste()[0]["what"] == ["Rest (Testvej 1)", "Pap (Testvej 9)"]
     assert mate.public()["late"] == ["bins"] and mate._bins_late == {"7"}
+    mate._late, mate._pause = {"calendar.x"}, {"gls": (mate.now, 6), "budbee": (mate.now, 2)}
+    assert set(mate.problems()) == {"bins", "calendar:calendar.x", "carrier:gls"}
+    mate._late, mate._pause = set(), {}
     calls = aioclient_mock.call_count
     await mate.fetch()
     assert aioclient_mock.call_count == calls  # der bliver ikke spurgt igen med det samme
