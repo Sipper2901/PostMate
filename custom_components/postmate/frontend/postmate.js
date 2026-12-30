@@ -345,7 +345,7 @@ class Plain extends HTMLElement {
     if (undo) return void offerUndo(this._hass, "postmate", undo, text);
     const el = this.shadowRoot.getElementById("toast");
     el.textContent = text;
-    if (el.showPopover) {
+    if (el.showPopover && this.isConnected) {
       // Øverst, også over gangskærmen
       if (el.matches(":popover-open")) el.hidePopover();
       el.showPopover();
@@ -385,7 +385,7 @@ class Plain extends HTMLElement {
   open(html) {
     this.dialog.innerHTML = `<div class="box">${html}</div>`;
     this.onSave = null;
-    if (!this.dialog.open) this.dialog.showModal();
+    if (!this.dialog.open && this.isConnected) this.dialog.showModal(); // siden kan være forladt imens
   }
 
   head(title) {
