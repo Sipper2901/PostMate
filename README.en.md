@@ -17,6 +17,8 @@
 - 🎯 **This week's challenge.** There is a new one every Monday, such as *Do something on 4 different days*. Whoever beats it gets a bonus and a message on their phone. You choose how much it gives, and you can swap it for another.
 - 🤝 **Family challenge.** A weekly goal you can only reach together, such as *Do 16 tasks together*. Everyone has to help with at least one, and when you make it, everyone gets the bonus.
 - 🎒 **School timetable.** Enter who has what on which days, and what goes in the bag. A message comes the evening before, such as *PE: gym clothes*, and one tap on *Packed* tells everyone it's ready. Lessons can have odd and even weeks, and the timetable pauses during holidays. You can also ask Assist: *What does Anna need to bring tomorrow?*
+- 💊 **Medicine reminders.** Enter who takes what and when. You get a message with a *Taken* button, and again after half an hour. It also tells you when there is a week or less left. You choose whether everyone at home can see it. It's only a memory aid, so don't rely on it alone.
+- 🧳 **Packing lists.** Choose weekend, sun, skiing or camping and who is coming, and most of it is filled in. Everyone ticks off the same list, and the evening before you're told what's missing.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
 - 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
 - 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.

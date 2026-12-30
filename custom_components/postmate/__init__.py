@@ -353,6 +353,53 @@ async def _school_off(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _pill(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_pill(data["pill"], data["by"], mate.local)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _take_pill(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.take_pill(data["id"], data["dose"], bool(data.get("on", True)), data["by"])
+
+
+async def _remove_pill(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_pill(data["id"], data["by"])
+    await mate.changed()
+
+
+async def _case(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_case(data["case"], 0 if mate.danish else 1)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_case(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_case(data["id"])
+    await mate.changed()
+
+
+async def _reset_case(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.reset_case(data["id"])
+    await mate.changed()
+
+
+async def _add_things(mate: PostMate, data: dict[str, Any]) -> Any:
+    count = mate.book.add_things(data["id"], data["text"], data.get("who"))
+    await mate.changed()
+    return {"count": count}
+
+
+async def _tick_thing(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.tick_thing(data["id"], data["thing"], bool(data.get("on", True)))
+    await mate.changed()
+
+
+async def _remove_thing(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_thing(data["id"], data["thing"])
+    await mate.changed()
+
+
 async def _gift(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"new": bool(await mate.buy_gift(data["id"], data["by"]))}
 
@@ -456,6 +503,15 @@ ACTIONS: dict[str, Action] = {
     "remove_lesson": _remove_lesson,
     "pack_bag": _pack_bag,
     "school_off": _school_off,
+    "pill": _pill,
+    "take_pill": _take_pill,
+    "remove_pill": _remove_pill,
+    "case": _case,
+    "remove_case": _remove_case,
+    "reset_case": _reset_case,
+    "add_things": _add_things,
+    "tick_thing": _tick_thing,
+    "remove_thing": _remove_thing,
     "gift": _gift,
     "out": _out,
     "place": _place,

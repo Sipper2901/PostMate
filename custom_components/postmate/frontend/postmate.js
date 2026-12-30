@@ -2,6 +2,8 @@
 import { dress, follow, lookCss, lookTitle, openLook, wear } from "./look.js";
 import { GAME_CSS, withGame } from "./game.js";
 import { withProof } from "./proof.js";
+import { withCases } from "./cases.js";
+import { withPills } from "./pills.js";
 import { withSchool } from "./school.js";
 import { withTogether } from "./together.js";
 import { hubTitle, offerUndo, openHub } from "./hub.js";
@@ -273,6 +275,7 @@ class Plain extends HTMLElement {
       this.draw();
       this.watch(before);
       // Et åbent vindue med aftensmaden følger med, men ikke mens man skriver
+      this.followCase();
       const open = this.dialog.open && this.dialog.querySelector("#dinner");
       const wish = open && open.querySelector("[name=wish]");
       if (open && !(wish && (wish.value || this.shadowRoot.activeElement === wish))) this.showDinner(open.dataset.day);
@@ -595,7 +598,7 @@ class Plain extends HTMLElement {
   }
 
   noteCard() {
-    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}</section>`;
+    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}${this.data.pills.length || !this.people().length || !this.grown ? "" : `<div class="acts"><button class="btn" data-act="pills">💊 ${this.t("addPills")}</button></div>`}${this.data.cases.length ? "" : `<div class="acts"><button class="btn" data-act="cases">🧳 ${this.t("addCases")}</button></div>`}</section>`;
   }
 
   people() {
@@ -794,7 +797,7 @@ class Plain extends HTMLElement {
     const start = !set && !this.hasWaste(settings);
     return `${this.tonight()}${late.length ? `<p class="sub">⚠️ ${this.t("late", { names: late.map((id) => id === "bins" ? say(this.lang, "waste") : ((this._hass.states[id] || {}).attributes || {}).friendly_name || id).join(", ") })}</p>` : ""}
       <div class="board">${start ? `<section class="card"><h2><span>📅 ${this.t("today")}</span></h2><p>${this.t(this.admin ? "start" : "askAdmin")}</p>${this.admin ? `<div class="acts"><button class="btn go" data-act="settings">${this.t("choose")}</button>${this.hall ? `<button class="btn" data-act="trash">🗑️ ${this.t("trash")}</button>` : ""}</div>` : ""}</section>` : ""}
-        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.dinnerCard()}${this.schoolCard()}${this.homeCard()}${this.data.settings.tasks ? this.taskCard() + this.gameCard() : ""}${this.parcelCard()}${this.noteCard()}${this.birthdayCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
+        ${set ? this.dayCard(today) + (settings.days > 1 ? this.dayCard(this.plus(today, 1)) : "") : ""}${this.pillCard()}${this.dinnerCard()}${this.schoolCard()}${this.caseCard()}${this.homeCard()}${this.data.settings.tasks ? this.taskCard() + this.gameCard() : ""}${this.parcelCard()}${this.noteCard()}${this.birthdayCard()}${set && settings.days > 2 ? this.later() : ""}${this.wasteCard()}</div>`;
   }
 
   // --- tryk, som alle tre har ---
@@ -845,7 +848,7 @@ class Plain extends HTMLElement {
   }
 }
 
-const Base = withSchool(withProof(withTogether(withGame(Plain))));
+const Base = withCases(withPills(withSchool(withProof(withTogether(withGame(Plain))))));
 
 class PostMatePanel extends Base {
   constructor() {
@@ -968,7 +971,7 @@ class PostMatePanel extends Base {
       paste.dispatchEvent(new Event("input"));
       return;
     }
-    if (!["task", "tasks", "note", "dinner", "points", "parcel", "school"].some((x) => want.has(x))) return;
+    if (!["task", "tasks", "note", "dinner", "points", "parcel", "school", "pills", "case"].some((x) => want.has(x))) return;
     history.replaceState(history.state, "", "/postmate");
     const lane = want.has("points") ? "points" : want.has("task") || want.has("tasks") ? "1" : "";
     this.lane = this.data.settings.tasks ? lane : "";
@@ -979,6 +982,8 @@ class PostMatePanel extends Base {
     const parcel = this.data.parcels.find((x) => x.id === want.get("parcel"));
     if (parcel) this.showParcel(parcel);
     if (want.has("school")) this.showLessons();
+    if (want.has("pills")) this.showPills();
+    if (want.get("case")) this.showCase(want.get("case"));
     if (want.has("dinner")) this.showDinner(want.get("dinner"));
     const note = this.data.notes.find((x) => x.id === want.get("note"));
     if (note && note.ask && note.to.includes(this.me()) && !note.replies[this.me()]) this.replyForm(note.id);
@@ -1430,7 +1435,7 @@ class PostMateCard extends Base {
     if (this.data) {
       const { today, events, parcels } = this.data;
       const rows = events.filter((e) => e.day === today);
-      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.dinnerCard()}${this.schoolCard()}${this.homeCard()}`;
+      body = `${this.tonight()}${rows.map((e) => this.event(e)).join("") || `<p class="sub">${this.t("free")}</p>`}${parcels.slice(0, 4).map((p) => this.parcel(p)).join("")}${this.pillCard()}${this.dinnerCard()}${this.schoolCard()}${this.caseCard()}${this.homeCard()}`;
       if (this.only) body = this.taskCard(Number((this.config || {}).max) || 10);
     }
     this.main.innerHTML = `<ha-card><h2 style="margin:0 0 6px"><button class="link" data-act="page">📬 ${esc((this.config || {}).title || "PostMate")}</button></h2>${body}</ha-card>`;

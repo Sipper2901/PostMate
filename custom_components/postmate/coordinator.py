@@ -9,7 +9,7 @@ import secrets
 import time
 from collections.abc import Iterable, Mapping
 from contextlib import suppress
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -41,6 +41,7 @@ from .const import (
     KEEP,
     OUT,
     PANEL_URL,
+    PILL,
     SERVED,
     SIGNAL,
     STAR_NO,
@@ -53,12 +54,16 @@ from .fields import NOW
 from .game import MAX_XP, PHOTO, level
 from .goods import PRIVATE, STANDARD
 from .message import carrier_of, read_mail
+from .pills import LOW
 from .speak import Speak, listed
 from .trophies import TROPHIES
 from .undo import Undo
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
+PILL_AGAIN = timedelta(minutes=30)  # er medicinen ikke taget, bliver der mindet igen én gang
+PILL_LATE = timedelta(hours=2)  # derefter er det for sent at minde om den
+CASE_HOUR = 18  # aftenen før turen
 GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for hurtigt
 URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
 REGRET = timedelta(minutes=10)  # så længe kan et barn selv fjerne krydset ved en opgave
@@ -199,6 +204,16 @@ SAY = {
         "{how} sammen. +{n} point og {xp} XP til hver",
         "{how} together. +{n} points and {xp} XP each",
     ),
+    "pill": ("💊 Husk {name}", "💊 Remember {name}"),
+    "pill_who": ("💊 {who}: husk {name}", "💊 {who}: remember {name}"),
+    "pill_quiet": ("💊 Husk medicin, {who}", "💊 Time for your medicine, {who}"),
+    "pill_at": ("Kl. {time}", "At {time}"),
+    "pill_taken": ("Taget", "Taken"),
+    "pill_lasts": ("Der er til {n} dage endnu.", "There is enough for {n} more days."),
+    "pill_last": ("Der er til 1 dag endnu.", "There is enough for 1 more day."),
+    "pill_out": ("Der er ikke nok til i dag.", "There isn't enough for today."),
+    "case_title": ("🧳 {name} {day}: {n} ting mangler", "🧳 {name} {day}: {n} things to pack"),
+    "case_one": ("🧳 {name} {day}: 1 ting mangler", "🧳 {name} {day}: 1 thing to pack"),
     "bag_title": ("Tasken til {who} {day}", "The bag for {who} {day}"),
     "bag_done": ("Pakket", "Packed"),
     "bag_with": ("{who} skal have {what} med", "{who} needs to bring {what}"),
@@ -335,6 +350,8 @@ class PostMate:
                 "dared",
                 "teamed",
                 "lessons",
+                "pills",
+                "cases",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -347,6 +364,7 @@ class PostMate:
         self._late: set[str] = set()  # kalendere, der ikke svarede sidst
         self._track17: list[dict[str, Any]] = []
         self._rain: str | None = None
+        self._pilled: dict[tuple[str, str], list[datetime]] = {}  # doser, der er mindet om
         self._followed: dict[str, dict[str, Any]] = {}  # stregkode -> svar fra fragtfirmaet
         self._due: dict[str, datetime] = {}  # hvornår en pakke skal slås op igen
         self._pause: dict[str, tuple[datetime, int]] = {}  # firma -> (til, timer)
@@ -420,8 +438,12 @@ class PostMate:
         return dt_util.get_default_time_zone()
 
     @property
+    def local(self) -> datetime:
+        return self.now.astimezone(self.zone)
+
+    @property
     def today(self) -> date:
-        return self.now.astimezone(self.zone).date()
+        return self.local.date()
 
     def say(self, key: str, **values: Any) -> str:
         danish = (self.hass.config.language or "en").startswith("da")
@@ -513,6 +535,10 @@ class PostMate:
              "note": self.day_name(self.bag_day.isoformat())}
             for who, bags in self.book.bags(self.bag_day).items()
         ]  # fmt: skip
+        rows += [
+            {"id": f"case-{key}", "icon": "🧳", "text": self._case_text(key, len(left))[2:]}
+            for key, left in self.book.unpacked(self.today, self.today + timedelta(days=1)).items()
+        ]
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
 
     @property
@@ -550,6 +576,11 @@ class PostMate:
             {"icon": "🎒", "text": r["name"], "note": self.name(r["who"]), "words": r["bag"],
              "url": f"{url}?school=1"}
             for r in self.book.lessons.values()
+        ]  # fmt: skip
+        rows += [  # medicin er privat og kan ikke søges frem
+            {"icon": "🧳", "text": c["name"], "words": " ".join(t["text"] for t in c["things"]),
+             "url": f"{url}?case={k}"}
+            for k, c in self.book.cases.items()
         ]  # fmt: skip
         return rows
 
@@ -626,6 +657,8 @@ class PostMate:
         if names:
             text = listed(names[:8], self.danish)
             lines.append(self.say("away_parcels", n=len(names), names=text))
+        for key, left in self.book.unpacked(self.today, self.today + timedelta(days=7)).items():
+            lines.append(self._case_text(key, len(left))[2:])
         return lines + ([self.say("away_tasks")] if tasks and self.book.tasks else [])
 
     async def party(self, data: Mapping[str, Any]) -> list[str]:
@@ -1102,6 +1135,7 @@ class PostMate:
             "lessons": [{"id": k, **x} for k, x in self.book.lessons.items()],
             "school": self.school(),
             "packed": self.book.packed,
+            "cases": [{"id": k, **c} for k, c in self.book.cases.items()],
             "shop": [
                 {"id": k, **{n: v for n, v in x.items() if n != "std"}}
                 for k, x in (self.book.shop or {}).items()
@@ -1209,6 +1243,7 @@ class PostMate:
     async def _minute(self, moment: datetime) -> None:
         local = self.now.astimezone(self.zone)
         await self.remind_clock()
+        await self.remind_pills()
         if local.minute % 15 == 0:
             await self.fetch()
             await self.check_parcels()
@@ -1229,6 +1264,8 @@ class PostMate:
                 await self.remind_waste()
             if local.hour == settings["school_hour"]:
                 await self.remind_bags()
+            if local.hour == CASE_HOUR:
+                await self.remind_cases()
             if local.hour == settings["morning"]:
                 await self.good_morning()
             if local.hour == settings["task_hour"]:
@@ -1407,6 +1444,73 @@ class PostMate:
             text = "\n".join(f"{r['at']} {r['name']}: {r['bag']}".strip() for r in bags)
             actions = [{"action": f"{BAG}{day}:{who}", "title": self.say("bag_done")}]
             await self._push(title, text, f"postmate-bag-{who}", actions, self._bag_phones(who))
+
+    # --- medicin og kufferter ---------------------------------------------------------------
+
+    async def remind_pills(self) -> None:
+        """Når det er tid, og igen efter en halv time. Også når I er på rejse."""
+        now, days = self.now, (self.today - timedelta(days=1), self.today)
+        old = days[0].isoformat()
+        self._pilled = {k: v for k, v in self._pilled.items() if k[1] >= old}
+        for key, row in list(self.book.pills.items()):
+            for dose in (d for day in days for d in self.book.doses(row, day)):
+                at = datetime.fromisoformat(dose).replace(tzinfo=self.zone).astimezone(UTC)
+                if dose in row["taken"] or dose < row["since"] or not at <= now < at + PILL_LATE:
+                    continue
+                told = self._pilled.setdefault((key, dose), [])
+                if len(told) < 2 and (not told or now - told[0] >= PILL_AGAIN):
+                    told.append(now)
+                    await self._push_pill(key, row, dose)
+
+    async def _push_pill(self, key: str, row: Mapping[str, Any], dose: str) -> None:
+        own = self._own_phones([row["who"]])
+        kid, who = row["who"] in self.book.settings["kids"], self.name(row["who"]) or "?"
+        actions = [{"action": f"{PILL}{key}:{dose}", "title": self.say("pill_taken")}]
+        lines = [x for x in (self.say("pill_at", time=dose[11:]), row["dose"]) if x]
+        lasts = self.book.lasts(row, self.local)
+        if lasts is not None and lasts <= LOW:
+            word = "pill_out" if lasts == 0 else "pill_last" if lasts == 1 else "pill_lasts"
+            lines.append(self.say(word, n=lasts))
+        text, url, tag = "\n".join(lines), f"/{PANEL_URL}?pills=1", f"postmate-pill-{key}"
+        title = self.say("pill", name=row["name"])
+        if own:
+            await self._push(title, text, tag, actions, own, url, "now")
+        shared = [p for p in self.book.settings["phones"] if p not in own]
+        if not shared or (own and not kid):
+            return
+        title = self.say("pill_who", who=who, name=row["name"])
+        if row["private"]:  # de fælles telefoner får ikke at vide, hvad det er
+            title, text = self.say("pill_quiet", who=who), self.say("pill_at", time=dose[11:])
+        await self._push(title, text, tag, actions, shared, url, "now")
+
+    async def take_pill(self, key: str, dose: str, on: bool, by: str) -> None:
+        self.book.take_pill(key, dose, on, by, self.local)
+        phones = [*self.book.settings["phones"], *self._own_phones([self.book.pills[key]["who"]])]
+        await self.changed()
+        if on:
+            work = self._clear(f"pill-{key}", phones)
+            self.entry.async_create_background_task(self.hass, work, "postmate clear")
+
+    def _case_text(self, key: str, n: int) -> str:
+        case = self.book.cases[key]
+        word = "case_one" if n == 1 else "case_title"
+        return self.say(word, name=case["name"], day=self.day_name(case["day"]), n=n)
+
+    async def remind_cases(self) -> None:
+        """Aftenen før: det, der mangler. Hver får sit eget og det, der er til alle."""
+        tomorrow = self.today + timedelta(days=1)
+        for key, left in self.book.unpacked(tomorrow, tomorrow).items():
+            people = {t["who"] for t in left if t["who"]}
+            phones = dict.fromkeys([*self.book.settings["phones"], *self._own_phones(people)])
+            names = [
+                f"{t['text']} ({who})" if (who := self.name(t["who"])) else t["text"] for t in left
+            ]
+            text = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
+            url = f"/{PANEL_URL}?case={key}"
+            await self._push(
+                self._case_text(key, len(left)), text, f"postmate-case-{key}", None, list(phones),
+                url,
+            )  # fmt: skip
 
     def _bag_phones(self, who: str) -> list[str]:
         """Et barns taske er også for de voksne."""
@@ -1848,6 +1952,7 @@ class PostMate:
         return {
             **data,
             "adult": adult,
+            "pills": self.book.show_pills(who, self.local),
             "shop": [x for x in data["shop"] if x["shelf"] not in hide],
             "bought": [quiet(r) for r in data["bought"] if not (kid and r["shelf"] in hide)],
             "star_rows": [quiet(r) for r in data["star_rows"]],
@@ -2240,6 +2345,12 @@ class PostMate:
                 day, _, who = action.removeprefix(BAG).partition(":")
                 self.book.pack_bag(who, day, self.today)
                 await self.changed()
+            elif action.startswith(PILL):
+                key, _, dose = action.removeprefix(PILL).partition(":")
+                row = self.book.pills.get(key) or {}
+                # Knappen er kun sendt til telefoner, der må trykke på den, også når de ikke
+                # må se, hvad det er
+                await self.take_pill(key, dose, True, row.get("who", ""))
             elif action.startswith(KEEP):
                 self.book.keep(action.removeprefix(KEEP))
                 await self.changed()

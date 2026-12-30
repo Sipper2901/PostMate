@@ -155,6 +155,38 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("[data-act=pack-bag][aria-pressed=true]").first.wait_for()
     await page.locator("[data-act=lessons]").scroll_into_view_if_needed()
     await shot("skole")
+
+    # Medicin: skriv en ind, og tag den. Så en pakkeliste med det, der er i forvejen
+    await page.locator("[data-act=pills]").click()
+    await page.locator("dialog[open] [data-act=pill]").click()
+    await page.locator("dialog[open] [name=name]").fill("Vitamin D")
+    await page.locator("dialog[open] [name=dose]").fill("1 tablet")
+    await page.locator("dialog[open] [name=left]").fill("4,5")
+    await shot("medicin-ny")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("dialog[open] [data-act=pill][data-id]").first.wait_for()
+    await shot("medicin")
+    await page.locator("dialog[open] .x").click()
+    await page.locator("[data-act=take-pill]").first.click()
+    await page.locator("[data-act=take-pill][aria-pressed=true]").first.wait_for()
+    await page.locator("[data-act=cases]").click()
+    await page.locator("dialog[open] [data-act=new-case]").click()
+    await page.locator("dialog[open] [name=name]").fill("Sommerhus")
+    await shot("pakke-ny")
+    await page.locator("dialog[open] button.go").click()
+    ticks = page.locator("dialog[open] [data-act=tick-thing]")
+    await ticks.first.wait_for()
+    await page.locator("dialog[open] [name=text]").fill("Kikkert, kortspil")
+    await ticks.first.click()
+    await page.locator("dialog[open] s").first.wait_for()  # det, man er ved at skrive, bliver
+    assert await page.locator("dialog[open] [name=text]").input_value() == "Kikkert, kortspil"
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("dialog[open] .post", has_text="kortspil").wait_for()
+    assert await page.locator("dialog[open] [name=text]").input_value() == ""
+    await shot("pakkeliste")
+    await page.locator("dialog[open] .x").first.click()
+    await page.locator("[data-act=pills]").scroll_into_view_if_needed()
+    await shot("medicin-kort")
     await page.goto(f"{base}/postmate?points", timeout=90000)
     await page.locator(".good").first.wait_for(timeout=60000)
 

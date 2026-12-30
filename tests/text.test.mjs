@@ -9,7 +9,7 @@ const root = new URL("../custom_components/postmate/", import.meta.url);
 const read = (name) => fs.readFileSync(new URL(name, root), "utf8");
 
 test("alle tekster findes på begge sprog og bliver brugt", () => {
-  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js");
+  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js");
   for (const [key, pair] of Object.entries(TEXT)) {
     assert.equal(pair.length, 2, key);
     assert.ok(pair.every(Boolean), key);
@@ -19,13 +19,14 @@ test("alle tekster findes på begge sprog og bliver brugt", () => {
     assert.ok(code.includes(`"${key}"`), `${key} bruges ikke`);
   }
   for (const [, key] of code.matchAll(/this\.t\("(\w+)"/g)) assert.ok(TEXT[key], key);
+  for (const [, key] of code.matchAll(/, "(case[A-Z]\w+)"\]/g)) assert.ok(TEXT[key], key);
   for (const [, key] of code.matchAll(/this\.t0\("(\w+)"/g)) assert.ok(TEXT[key], key);
   for (const [, key] of code.matchAll(/this\.amount\("\w+", "(\w+)"/g)) assert.ok(TEXT[key], key);
   for (const [, key] of code.matchAll(/this\.field\("(\w+)"/g)) assert.ok(TEXT[key], key);
   for (const [, key] of code.matchAll(/say\([\w.]+, "(\w+)"/g)) assert.ok(TEXT[key], key);
 });
 test("fejlkoder har en tekst", () => {
-  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
+  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
 });
 test("tilstande har en tekst", () => {
   for (const [, key] of read("sources.py").split("STATUSES = (")[1].split(")")[0].matchAll(/"(\w+)"/g)) assert.ok(TEXT[`s_${key}`], key);

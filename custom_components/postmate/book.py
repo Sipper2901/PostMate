@@ -9,6 +9,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
+from .cases import Cases
 from .fields import NOW, BookError, clock, new_id
 from .fields import day as _day
 from .fields import own_points as _own
@@ -18,6 +19,7 @@ from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
 from .machines import MAX_MACHINES, Machines
+from .pills import Pills
 from .school import School
 from .sources import STATUSES
 from .waste import TOWNS
@@ -112,7 +114,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines, School):
+class Book(Game, Machines, School, Pills, Cases):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -158,6 +160,8 @@ class Book(Game, Machines, School):
         self.open_game(data)
         self.open_machines(data)
         self.open_school(data)
+        self.open_pills(data)
+        self.open_cases(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -174,6 +178,8 @@ class Book(Game, Machines, School):
             **self.dump_game(),
             "machines": self.machines,
             **self.dump_school(),
+            "pills": self.pills,
+            "cases": self.cases,
             "away": self.away,
             "settings": self.settings,
         }
@@ -646,6 +652,7 @@ class Book(Game, Machines, School):
         self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
         self.packed = {who: day for who, day in self.packed.items() if day >= now}
+        self.tidy_pills(today)
         late = (today - timedelta(days=30)).isoformat()  # så den samme pakke ikke kommer igen
         self.returns = {k: r for k, r in self.returns.items() if r["last"] >= late}
         month = (today - timedelta(days=30)).isoformat()
@@ -769,6 +776,8 @@ class Book(Game, Machines, School):
             book.restore_game(raw)
             book.restore_machines(raw)
             book.restore_school(raw)
+            book.restore_pills(raw)
+            book.restore_cases(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -793,6 +802,8 @@ class Book(Game, Machines, School):
             self.dared, self.teamed = deepcopy(other.dared), deepcopy(other.teamed)
         self.add_goods(other)
         self.add_lessons(other)
+        self.add_pills(other)
+        self.add_cases(other)
         self.returns = {**other.returns, **self.returns}
         self.birthdays = {**other.birthdays, **self.birthdays}
         machines = {**other.machines, **self.machines}
