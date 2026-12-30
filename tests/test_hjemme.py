@@ -106,10 +106,11 @@ def test_siden_er_sikker() -> None:
         with pytest.raises(BookError, match=f"^{code}$"):
             book.save_sitter(wrong)
     book.save_sitter(PAGE)
-    html = page(book.sitter, "i dag kl. 23:00", 0)
+    html = page(book.sitter, "i dag kl. 23:00", 0, {}, "Lasagne <b>")
+    assert "Lasagne &lt;b&gt;" in html and "<script" not in html
     assert 'href="tel:+4512345678"' in html
     assert "<b>Bamse" not in html and "&lt;b&gt;Bamse" in html and "Vej &lt;1&gt;" in html
-    assert html.count("<li>") == 2
+    assert html.count('name="job"') == 2
     book.save_sitter({"numbers": "x", "kids": [1]})
     assert book.sitter == {}
 

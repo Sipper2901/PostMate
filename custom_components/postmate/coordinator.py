@@ -35,7 +35,9 @@ from .const import (
     ANSWER,
     BACKUP,
     BAG,
+    CARED,
     DOMAIN,
+    FED,
     FILES,
     GIFT,
     KEEP,
@@ -53,6 +55,7 @@ from .const import (
 )  # fmt: skip
 from .fields import NOW
 from .game import MAX_XP, PHOTO, level
+from .gifts import same_person
 from .goods import PRIVATE, STANDARD
 from .message import carrier_of, read_mail
 from .pills import LOW
@@ -63,6 +66,7 @@ from .votes import leaders
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
+PET_WAIT = timedelta(minutes=30)  # så længe er der til at sige, at dyret har fået mad
 PILL_AGAIN = timedelta(minutes=30)  # er medicinen ikke taget, bliver der mindet igen én gang
 PILL_LATE = timedelta(hours=2)  # derefter er det for sent at minde om den
 CASE_HOUR = 18  # aftenen før turen, og når der spørges til en huskeliste
@@ -280,6 +284,18 @@ SAY = {
     "birthday_week": ("{name} har fødselsdag", "{name}'s birthday"),
     "birthday_age_week": ("{name} fylder {age}", "{name} turns {age}"),
     "birthday_text": ("Er gaven klar?", "Is the present ready?"),
+    "gift_one": ("Der er skrevet 1 idé ned.", "There is 1 idea written down."),
+    "gift_many": ("Der er skrevet {n} idéer ned.", "There are {n} ideas written down."),
+    "pet_hungry": ("🐾 Har {name} fået mad?", "🐾 Has {name} been fed?"),
+    "pet_fed": ("Har fået mad", "Has been fed"),
+    "cared": ("Det er gjort", "It's done"),
+    "call_vet": ("Ring til dyrlægen", "Call the vet"),
+    "care_vaccine": ("vaccination", "vaccination"),
+    "care_worm": ("ormekur", "worming"),
+    "care_flea": ("loppe- og flåtmiddel", "flea and tick treatment"),
+    "care_vet": ("dyrlæge", "vet"),
+    "care_claws": ("klip kløer", "trim claws"),
+    "care_other": ("pleje", "care"),
     "gift": ("Køb gave til {name}", "Buy a present for {name}"),
     "gift_task": ("Mind os om gaven", "Remind us about the present"),
     "worth": (", det er {cost}", ", worth {cost}"),
@@ -346,12 +362,6 @@ def _short(value: Any) -> str:
     return " ".join(str(value or "").split())[:200]
 
 
-def same_person(one: str, other: str) -> bool:
-    """Er "Anna" i MenuMate den samme som "Anna Jensen" i Home Assistant?"""
-    a, b = one.casefold().split(), other.casefold().split()
-    return bool(a and b) and (a == b or (a[0] == b[0] and 1 in (len(a), len(b))))
-
-
 class PostMate:
     def __init__(self, hass: HomeAssistant, entry: PostMateEntry) -> None:
         self.hass = hass
@@ -379,6 +389,9 @@ class PostMate:
                 "pills",
                 "cases",
                 "lists",
+                "gifts",
+                "sick",
+                "pets",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -392,6 +405,7 @@ class PostMate:
         self._track17: list[dict[str, Any]] = []
         self._rain: str | None = None
         self._pilled: dict[tuple[str, str], list[datetime]] = {}  # doser, der er mindet om
+        self._fed: dict[tuple[str, str], datetime] = {}  # måltider, der er mindet om
         self._followed: dict[str, dict[str, Any]] = {}  # stregkode -> svar fra fragtfirmaet
         self._due: dict[str, datetime] = {}  # hvornår en pakke skal slås op igen
         self._pause: dict[str, tuple[datetime, int]] = {}  # firma -> (til, timer)
@@ -573,6 +587,10 @@ class PostMate:
              "note": self._list_due(key)}
             for key in self.book.missing(None, self.today + timedelta(days=1))
         ]  # fmt: skip
+        rows += [
+            {"id": f"care-{care}", "icon": "🐾", "text": self._care_text(key, care)}
+            for key, care in self.book.care_soon(self.today, 1)
+        ]
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
 
     @property
@@ -622,6 +640,12 @@ class PostMate:
              "url": f"{url}?list={k}"}
             for k, r in self.book.lists.items()
         ]  # fmt: skip
+        # Gaveidéer og sygedage er private som medicinen
+        rows += [
+            {"icon": "🐾", "text": p["name"], "words": f"{p['food']} {p['vet']} {p['note']}",
+             "url": f"{url}?pets=1"}
+            for p in self.book.pets.values()
+        ]  # fmt: skip
         return rows
 
     def birthdays(self) -> list[dict[str, Any]]:
@@ -663,6 +687,9 @@ class PostMate:
             name = row["name"] or row["shop"] or self.say("parcel")
             text = self.say("return_today", name=name)
             rows.append({"icon": "↩️", "text": text, "day": row["last"]})
+        for key, care in self.book.care_soon(self.today):
+            row = self.book.care(key, care)
+            rows.append({"icon": "🐾", "text": self._care_text(key, care), "day": row["day"]})
         for day in (self.today + timedelta(days=n) for n in range(8)):
             rows += [
                 {"icon": "🎒", "text": self._bag_text(who, bags), "day": day.isoformat()}
@@ -1222,6 +1249,7 @@ class PostMate:
             "bought": [r for r in self.book.stars if r["open"]],
             "waiting": [r for r in self.book.stars if r["wait"]],
             "machines": [{"id": k, **m} for k, m in self.book.machines.items()],
+            "pets": self.book.show_pets(self.today),
             "returns": self.book.open_returns(self.today),
             "birthdays": self.book.next_birthdays(self.today),
             "star_rows": self.book.stars[-60:],
@@ -1320,6 +1348,7 @@ class PostMate:
         local = self.now.astimezone(self.zone)
         await self.remind_clock()
         await self.remind_pills()
+        await self.remind_pets()
         if local.minute % 15 == 0:
             await self.fetch()
             await self.check_parcels()
@@ -1339,6 +1368,7 @@ class PostMate:
                 await self.urge()
                 await self.remind_returns()
                 await self.remind_birthdays()
+                await self.remind_cares()
             if local.hour == settings["waste_hour"]:
                 await self.remind_waste()
             if local.hour == settings["school_hour"]:
@@ -1421,11 +1451,28 @@ class PostMate:
             title = "🎂 " + self.say(
                 key, name=row["name"], age=row["age"], day=self.day_name(row["day"])
             )
-            actions, text = None, "PostMate"
+            actions, text, phones = None, "PostMate", None
             if row["left"]:
-                text = self.say("birthday_text")
+                text, phones = self._gift_text(row["name"])
                 actions = [{"action": GIFT + row["id"], "title": self.say("gift_task")}]
-            await self._push(title, text, f"postmate-b-{row['id']}", actions)
+            await self._push(title, text, f"postmate-b-{row['id']}", actions, phones)
+
+    @property
+    def people(self) -> dict[str, str]:
+        return {s.entity_id: str(s.name) for s in self.hass.states.async_all("person")}
+
+    def _gift_text(self, name: str) -> tuple[str, list[str] | None]:
+        """Er der idéer, står de med. Er det en i huset, kun hvor mange, og ikke til dem selv."""
+        text, ideas = self.say("birthday_text"), self.book.ideas(name)
+        own = [who for who, title in self.people.items() if same_person(title, name)]
+        own += [r["who"] for r in ideas if r["who"]]
+        if not own:
+            return "\n".join([text, *(f"• {r['text']}" for r in ideas[:8])]), None
+        theirs = self._own_phones(own)
+        phones = [p for p in self.book.settings["phones"] if p not in theirs]
+        if ideas:
+            text += " " + self.say("gift_one" if len(ideas) == 1 else "gift_many", n=len(ideas))
+        return text, phones
 
     async def buy_gift(self, key: str, by: str) -> list[str]:
         """Læg gaven på tavlen, så den er klar tre dage før."""
@@ -1531,6 +1578,55 @@ class PostMate:
             text = "\n".join(f"{r['at']} {r['name']}: {r['bag']}".strip() for r in bags)
             actions = [{"action": f"{BAG}{day}:{who}", "title": self.say("bag_done")}]
             await self._push(title, text, f"postmate-bag-{who}", actions, self._bag_phones(who))
+
+    # --- kæledyr ---------------------------------------------------------------------------
+
+    def _care_text(self, key: str, care: str) -> str:
+        row = self.book.care(key, care)
+        what = row["name"] or self.say(f"care_{row['kind']}")
+        return f"{self.book.pets[key]['name']}: {what}"
+
+    async def remind_pets(self) -> None:
+        """En halv time efter, hvis ingen har sagt, at dyret har fået mad."""
+        now, days = self.now, (self.today - timedelta(days=1), self.today)
+        old = days[0].isoformat()
+        self._fed = {k: v for k, v in self._fed.items() if k[1] >= old}
+        for key, row in list(self.book.pets.items()):
+            for meal in (m for day in days for m in self.book.feeds(row, day)):
+                at = datetime.fromisoformat(meal).replace(tzinfo=self.zone).astimezone(UTC)
+                if not row["remind"] or meal in row["fed"] or meal < row["since"]:
+                    continue
+                if (key, meal) in self._fed or not at + PET_WAIT <= now < at + PILL_LATE:
+                    continue
+                self._fed[(key, meal)] = now
+                title = self.say("pet_hungry", name=row["name"])
+                text = "\n".join(x for x in (self.say("pill_at", time=meal[11:]), row["food"]) if x)
+                actions = [{"action": f"{FED}{key}:{meal}", "title": self.say("pet_fed")}]
+                url = f"/{PANEL_URL}?pets=1"
+                await self._push(title, text, f"postmate-pet-{key}", actions, None, url, "now")
+
+    async def feed(self, key: str, meal: str, on: bool, by: str) -> None:
+        self.book.feed(key, meal, on, by, self.local)
+        await self.changed()
+        if on:
+            work = self._clear(f"pet-{key}", self.book.settings["phones"])
+            self.entry.async_create_background_task(self.hass, work, "postmate clear")
+
+    async def remind_cares(self) -> None:
+        if not (rows := self.book.care_news(self.today)):
+            return
+        await self.changed()
+        for key, care in rows:
+            pet, row = self.book.pets[key], self.book.care(key, care)
+            title = f"🐾 {self._care_text(key, care)}"
+            text = " · ".join(x for x in (self.day_name(row["day"]), pet["vet"]) if x)
+            actions = [{"action": f"{CARED}{key}:{care}", "title": self.say("cared")}]
+            if pet["phone"] and row["kind"] in ("vaccine", "vet"):
+                number = "".join(c for c in pet["phone"] if c.isdigit() or c == "+")
+                call = {"action": "URI", "uri": f"tel:{number}", "title": self.say("call_vet")}
+                actions.append(call)
+            url = f"/{PANEL_URL}?pets=1"
+            await self._push(title, text, f"postmate-care-{care}", actions, None, url)
 
     # --- medicin og kufferter ---------------------------------------------------------------
 
@@ -2127,6 +2223,8 @@ class PostMate:
             **data,
             "adult": adult,
             "pills": self.book.show_pills(who, self.local),
+            "gifts": self.book.show_gifts(who, self.people),
+            "sick": self.book.show_sick(who),
             "sitter": {} if kid else self.book.sitter,
             "sitter_link": {} if kid else self._sitter_link(),
             "shop": [x for x in data["shop"] if x["shelf"] not in hide],
@@ -2143,7 +2241,20 @@ class PostMate:
             "until": link["until"],
             "links": sitter.links(self.hass, link["token"]),
             "path": f"{sitter.URL}/{link['token']}",
+            "done": [
+                {"text": text, "at": link.get("done", {}).get(key, "")}
+                for key, text in sitter.job_rows(self.book.sitter["jobs"]).items()
+            ],
         }
+
+    def dish(self) -> str:
+        """Aftensmaden i dag, til barnepigesiden."""
+        today = self.today.isoformat()
+        return next((str(r["dish"] or "") for r in self.dinner() if r["day"] == today), "")
+
+    async def tick_job(self, job: str, on: bool) -> None:
+        self.book.tick_job(job, on, self.local)
+        await self.changed()
 
     @callback
     def _ask_givers(self, row: Mapping[str, Any], people: Iterable[str], by: str) -> None:
@@ -2573,6 +2684,15 @@ class PostMate:
                 day, _, who = action.removeprefix(BAG).partition(":")
                 self.book.pack_bag(who, day, self.today)
                 await self.changed()
+            elif action.startswith(FED):
+                key, _, meal = action.removeprefix(FED).partition(":")
+                await self.feed(key, meal, True, by)
+            elif action.startswith(CARED):
+                key, _, care = action.removeprefix(CARED).partition(":")
+                # Et tryk på en gammel besked må ikke flytte den næste gang
+                if (key, care) in self.book.care_soon(self.today):
+                    self.book.cared(key, care, self.today)
+                    await self.changed()
             elif action.startswith(PILL):
                 key, _, dose = action.removeprefix(PILL).partition(":")
                 row = self.book.pills.get(key) or {}

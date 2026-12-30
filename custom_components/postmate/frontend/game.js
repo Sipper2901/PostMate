@@ -464,13 +464,13 @@ export const withGame = (Base) => class extends Base {
   }
 
   birthday(r) {
-    return `<button class="parcel" data-act="birthday" data-id="${esc(r.id)}"><span class="ico" aria-hidden="true">${r.left ? "🎁" : "🎂"}</span><span class="t"><b>${esc(r.name)}</b><small class="${r.left ? "" : "now"}">${esc(this.dayName(r.day))}${r.age ? ` · ${this.t("turns", { n: r.age })}` : ""}</small></span>${r.left > 1 ? `<span class="tm">${this.t("inDays", { n: r.left })}</span>` : ""}</button>`;
+    return `<button class="parcel" data-act="birthday" data-id="${esc(r.id)}"><span class="ico" aria-hidden="true">${r.left ? "🎁" : "🎂"}</span><span class="t"><b>${esc(r.name)}</b><small class="${r.left ? "" : "now"}">${esc(this.dayName(r.day))}${r.age ? ` · ${this.t("turns", { n: r.age })}` : ""}${this.giftCount(r.name)}</small></span>${r.left > 1 ? `<span class="tm">${this.t("inDays", { n: r.left })}</span>` : ""}</button>`;
   }
 
   birthdayForm(id) {
     const r = this.data.birthdays.find((x) => x.id === id) || { name: "", born: "", year: true };
     this.open(`${this.head(`🎂 ${this.t(r.id ? "editBirthday" : "addBirthday")}`)}<form><label>${this.t("name")}<input name="name" maxlength="80" value="${esc(r.name)}" required></label><label>${this.t("born")}<input type="date" name="day" value="${esc(r.born)}" required></label><label class="check"><input type="checkbox" name="noyear" ${r.year ? "" : "checked"}>${this.t("noYear")}</label>
-      <small>${this.t("birthdayHint", { n: this.data.settings.birthday_days })}</small><p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${r.id ? `<button class="btn" type="button" data-act="gift" data-id="${esc(r.id)}">🎁 ${this.t("giftTask")}</button>${this.data.can_guests ? `<button class="btn" type="button" data-act="guests">🎉 ${this.t("guests")}</button>` : ""}<button class="btn bad" type="button" data-act="remove_birthday" data-id="${esc(r.id)}">${this.t("remove")}</button>` : ""}</div></form>`);
+      <small>${this.t("birthdayHint", { n: this.data.settings.birthday_days })}</small><p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${r.id ? `<button class="btn" type="button" data-act="gift" data-id="${esc(r.id)}">🎁 ${this.t("giftTask")}</button><button class="btn" type="button" data-act="gifts" data-name="${esc(r.name)}">💡 ${this.t("gifts")}</button>${this.data.can_guests ? `<button class="btn" type="button" data-act="guests">🎉 ${this.t("guests")}</button>` : ""}<button class="btn bad" type="button" data-act="remove_birthday" data-id="${esc(r.id)}">${this.t("remove")}</button>` : ""}</div></form>`);
     this.onSave = async (data) => {
       const birthday = { id: r.id || "", name: data.get("name"), day: data.get("day"), year: !data.has("noyear") };
       if (await this.do("birthday", { birthday })) this.dialog.close();

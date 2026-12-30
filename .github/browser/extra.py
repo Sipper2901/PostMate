@@ -69,7 +69,14 @@ async def at_home(page: Any, base: str, shot: Any) -> None:
     await sitter.goto(base + link[link.index("/api/") :])
     await sitter.get_by_text("Allergi: Nødder").wait_for()
     assert await sitter.locator("a[href='tel:12345678']").count() == 1
+    await sitter.locator("button.job", has_text="Børst tænder").click()
+    await sitter.locator("button.job.on", has_text="Lavet").wait_for()
+    await sitter.reload()
+    assert await sitter.locator("button.job.on").count() == 1
     await shot("barnepigeside", sitter)
+    await dialog.locator(".x").first.click()
+    await page.locator("[data-act=sitter]").first.click()
+    await dialog.get_by_text("✅ Børst tænder").wait_for()
     stop = dialog.locator("[data-act=sitter-stop]")
     await stop.click()
     await stop.click()
@@ -77,6 +84,61 @@ async def at_home(page: Any, base: str, shot: Any) -> None:
     assert (await sitter.reload()).status == 404
     await guest.close()
     await dialog.locator(".x").first.click()
+
+
+async def care(page: Any, base: str, shot: Any) -> None:
+    """En gaveidé, en sygedag med en kurve, og hunden, der har fået mad."""
+    dialog = page.locator("dialog[open]")
+    await page.goto(f"{base}/postmate?gifts", timeout=90000)
+    await dialog.locator("[data-act=gift-idea]").click(timeout=60000)
+    await dialog.locator("[name=name]").fill("Farmor <b>")
+    await dialog.locator("[name=text]").fill("Et tæppe")
+    await dialog.locator("[name=price]").fill("349,50")
+    await dialog.locator("[name=url]").fill("https://example.com/taeppe")
+    await dialog.locator("button.go").click()
+    await dialog.locator("[data-act=got-gift]").click()
+    await dialog.get_by_text("Købt i dag").wait_for()
+    await shot("gaveideer")
+
+    await page.goto(f"{base}/postmate", timeout=90000)
+    await page.locator("[data-act=sick]").first.click()
+    await dialog.locator("[data-act=sick-new]").first.click()
+    for heat, at in (("38,2", "2026-12-27T08:00"), ("39,6", "2026-12-28T02:00"), ("55", ""),
+                     ("37,4", "2026-12-28T20:00")):  # fmt: skip
+        if await dialog.locator("[data-act=sick-note]").count():
+            await dialog.locator("[data-act=sick-note]").click()
+        await dialog.locator("[name=heat]").fill(heat)
+        await dialog.locator("[name=med]").fill("Panodil <b>")
+        if at:
+            await dialog.locator("[name=at]").fill(at)
+        await dialog.locator("button.go").click()
+        if at:
+            await dialog.locator("[data-act=well]").wait_for()
+        else:
+            await dialog.locator(".err:not(:empty)").wait_for()
+    assert await dialog.locator("svg circle").count() == 3
+    await shot("sygedage")
+    await dialog.locator("[data-act=well]").click()
+    await dialog.get_by_text("Stadig syg").wait_for()
+
+    await page.goto(f"{base}/postmate?pets", timeout=90000)
+    await dialog.locator("[data-act=edit-pet]").click(timeout=60000)
+    await dialog.locator("[name=name]").fill("Fido <b>")
+    await dialog.locator("[name=food]").fill("2 dl tørfoder")
+    await dialog.locator("button.go").click()
+    await dialog.locator("[data-act=feed]").first.click()
+    await dialog.locator("[data-act=feed][aria-pressed=true]").wait_for()
+    await dialog.locator("[data-act=care]").click()
+    today = await page.evaluate("new Date().toLocaleDateString('sv')")
+    await dialog.locator("[name=day]").fill(today)
+    await dialog.locator("button.go").click()
+    await dialog.locator("[data-act=cared]").wait_for()
+    await shot("kaeledyr")
+    await dialog.locator("[data-act=cared]").click()
+    await dialog.locator("[data-act=cared]").wait_for(state="detached")
+    await dialog.locator(".x").first.click()
+    await page.locator(".card", has_text="Fido").locator("[data-act=feed]").first.wait_for()
+    await shot("kaeledyr-forside")
 
 
 async def together(page: Any, house: Any, base: str, me: str, shot: Any) -> None:
@@ -362,3 +424,4 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("dialog[open] .x").first.click()
     await together(page, house, base, me, shot)
     await at_home(page, base, shot)
+    await care(page, base, shot)
