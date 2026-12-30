@@ -79,7 +79,11 @@ Aarhus, Albertslund, Allerød, Ballerup, Faxe, Frederiksberg, Frederikssund, Fur
 
 Kun mails, der nævner et fragtfirma, bliver læst. Links i mails bliver aldrig brugt, for de kan være falske.
 
+Kalenderen markerer aftaler med overlappende tidsrum. Heldagsaftaler tæller ikke med. Familien kan godt have samtidige planer, så ingen aftaler bliver ændret.
+
 ## ✨ Alle Mate-apps under ét
+
+Åbn **✨ → Tilpas forsiden**. Vælg favoritter, stor tekst, enkel visning, dagens plan og månedens besparelse. Valgene gælder alle opdaterede Mate-apps for din bruger i denne browser. Enkel visning gemmer de øvrige genveje under **Alle funktioner**. Brug **Nulstil visning** for at vende tilbage.
 
 Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
 

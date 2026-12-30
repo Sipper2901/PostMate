@@ -15,7 +15,7 @@ import { withSchool } from "./school.js";
 import { withTogether } from "./together.js";
 import { hubTitle, offerUndo, openHub } from "./hub.js";
 import { CARRIER_NAMES, trackLink, wasteIcon } from "./read.js";
-import { TEXT, say } from "./text.js";
+import { TEXT, say, overlaps } from "./text.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SCREEN = "postmate-hall"; // husker gangskærmen på netop denne skærm
@@ -442,7 +442,7 @@ class Plain extends HTMLElement {
 
   event(e) {
     const past = e.day === this.data.today && (e.to || e.from) && !e.all_day && (e.to || e.from) < this.hour();
-    const more = [e.from && e.to ? say(this.lang, "until", { time: this.at(e.to) }) : "", e.place].filter(Boolean).join(" · ");
+    const more = [overlaps(e, this.data.events) ? this.t("overlap") : "", e.from && e.to ? say(this.lang, "until", { time: this.at(e.to) }) : "", e.place].filter(Boolean).join(" · ");
     return `<div class="ev ${past ? "past" : ""}"><i style="background:${esc(e.color)}"></i><span class="tm">${e.all_day ? "" : esc(e.from ? this.at(e.from) : `→ ${this.at(e.to)}`)}</span><div class="t"><b>${esc(e.title)}</b><small>${e.all_day ? this.t("allDay") : esc(more)}${e.all_day && e.place ? ` · ${esc(e.place)}` : ""}</small></div></div>`;
   }
 
@@ -459,7 +459,7 @@ class Plain extends HTMLElement {
       const list = events.filter((e) => e.day === day);
       const bin = waste.find((w) => w.day === day);
       if (!list.length && !bin) return "";
-      return `<div class="when"><small>${esc(this.dayName(day))}</small><div>${bin ? this.bins(bin.what) : ""}${list.map((e) => `<div><span style="color:${esc(e.color)}">●</span> ${e.from ? `${esc(this.at(e.from))} ` : ""}${esc(e.title)}</div>`).join("")}</div></div>`;
+      return `<div class="when"><small>${esc(this.dayName(day))}</small><div>${bin ? this.bins(bin.what) : ""}${list.map((e) => `<div><span style="color:${esc(e.color)}">●</span> ${e.from ? `${esc(this.at(e.from))} ` : ""}${esc(e.title)}${overlaps(e, list) ? ` · ${esc(this.t("overlap"))}` : ""}</div>`).join("")}</div></div>`;
     }).join("");
     return `<section class="card"><h2><span>${this.t("later")}</span></h2>${rows || `<p class="sub">${this.t("quiet")}</p>`}</section>`;
   }
