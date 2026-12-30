@@ -41,6 +41,7 @@ button.cup { background: none; color: inherit; font: inherit; }
 .player .name .face { width: 28px; height: 28px; font-size: .85rem; }
 .dare { display: flex; align-items: center; gap: 10px; padding: 8px 0; } .dare > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pot { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .pot:last-child { border: 0; }
+.slip span > small { display: block; }
 .packrow { display: flex; gap: 6px; margin: 6px 0; } .packrow input { margin: 0; min-width: 0; padding: 8px; } .packrow input:first-child { flex: 1 1 60%; } .packrow input[type=number] { flex: 0 1 72px; }
 .row { display: flex; gap: 6px; margin-top: 10px; }
 .row .medal { width: 44px; margin: 0; }
@@ -156,6 +157,17 @@ export const withGame = (Base) => class extends Base {
     return `<section class="card"><h2><span>🎯 ${this.t("dare")}</span></h2><b>${esc(dare.text[this.lang])}</b><br><small>${this.t("dareGives", { n: this.num(dare.points) })}</small>${rows}${this.pays ? `<div class="acts"><button class="btn" data-act="next_dare">🔄 ${this.t("dareNext")}</button></div>` : ""}</section>`;
   }
 
+  /** Familiens udfordring: et fælles mål, som alle skal hjælpe med. */
+  teamCard() {
+    const { team } = this.data;
+    if (!team) return "";
+    const rows = Object.entries(team.who);
+    const have = rows.reduce((n, [, x]) => n + x, 0);
+    const wait = rows.filter(([, x]) => !x).map(([id]) => this.who(id) || id);
+    const state = team.won ? `✓ ${this.t("teamWon")}` : have >= team.n ? this.t("teamWaits", { who: wait.join(", ") }) : `${this.num(have)}/${this.num(team.n)}`;
+    return `<section class="card"><h2><span>🤝 ${this.t("team")}</span></h2><b>${this.t("teamHow", { how: team.text[this.lang] })}</b><br><small>${this.t("teamGives", { n: this.num(team.points) })}</small>${this.meter(team.won ? team.n : Math.min(have, team.n), 0, team.n)}<small>${state}</small>${rows.map(([id, x]) => `<div class="dare">${this.face(id)}<span><b>${esc(this.who(id) || id)}</b></span><small>${x ? `✓ ${this.num(x)}` : "0"}</small></div>`).join("")}</section>`;
+  }
+
   shopCard() {
     const who = this.buyer();
     const { points } = this.data.game[who] || { points: 0 };
@@ -176,7 +188,7 @@ export const withGame = (Base) => class extends Base {
     }
     const todo = this.gameTodo();
     return `<div class="players">${this.ranked().map(([id, r], i) => this.player(id, r, i)).join("")}</div>
-      ${this.dareCard()}${this.goalCard()}${this.potCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}${this.wishCard()}`;
+      ${this.dareCard()}${this.teamCard()}${this.goalCard()}${this.potCard()}${todo ? `<section class="card"><h2><span>⏳ ${this.t("needsYou")}</span></h2>${todo}</section>` : ""}${this.shopCard()}${this.wishCard()}`;
   }
 
   roles(settings) {

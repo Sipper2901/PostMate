@@ -404,6 +404,13 @@ DARES = [
     ("bathroom", 1), ("ontime", 5), ("garden", 1), ("help", 3), ("beds", 2), ("active", 6),
 ]  # fmt: skip
 
+# Familiens udfordring: tælleren, og hvor mange der skal til for hver, der er med. De skal klares
+# sammen, og alle skal hjælpe med mindst én
+TEAM = [
+    ("done", 4), ("ontime", 3), ("tidying", 2), ("done", 6), ("weekend", 2), ("dishes", 2),
+    ("help", 1), ("done", 8), ("ontime", 5), ("trash", 1), ("done", 5),
+]  # fmt: skip
+
 
 def dare_text(metric: str, count: int) -> tuple[str, str]:
     """Hvad der skal til, på dansk og engelsk."""

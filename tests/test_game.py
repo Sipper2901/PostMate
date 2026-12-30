@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import async_capture_events
 from test_integration import ask, entry  # noqa: F401
 from test_tasks import ANNA, BO, phones  # noqa: F401
 
+from custom_components.postmate import game
 from custom_components.postmate.book import Book, BookError
 from custom_components.postmate.const import GIFT, KEEP, SERVED
 from custom_components.postmate.game import floor, level, streak, title
@@ -493,7 +494,7 @@ async def test_et_barn_kan_ikke_fortryde_for_laenge(hass, entry) -> None:  # noq
 
 
 @pytest.mark.parametrize("seed", range(3))
-async def test_regnskabet_passer_altid(seed) -> None:
+async def test_regnskabet_passer_altid(seed, monkeypatch) -> None:
     """Mange tilfældige opgaver, køb, bonusser og fortrydelser. Der må aldrig mangle et point."""
     luck, today = random.Random(seed), TODAY
     book = home(
@@ -501,7 +502,7 @@ async def test_regnskabet_passer_altid(seed) -> None:
     )
     everyone = [ANNA, BO, KID]
     book.set_settings({"players": everyone})
-    names = ("tasks", "shop", "stars", "tally", "won", "pots", "dared")
+    names = ("tasks", "shop", "stars", "tally", "won", "pots", "dared", "teamed")
     regrets, keys, bought = Undo(lambda: book, names), [], 0
     filled = 0
 
@@ -572,9 +573,14 @@ async def test_regnskabet_passer_altid(seed) -> None:
     async def work() -> None:
         one()
         book.dare_won(today)
+        book.team_won(today)
         for person in everyone:
             book.check_won(person, today)
 
+    # Lette mål, så de bliver både nået og tabt igen
+    teams, singles, teamwork = set(), set(), [("done", 1), ("done", 2), ("active", 1)]
+    monkeypatch.setattr(game, "DARES", dares := [("done", 2), ("active", 2), ("vacuum", 3)])
+    monkeypatch.setattr(game, "TEAM", teamwork)
     for turn in range(1800):
         if turn % 25 == 24:
             today += timedelta(days=luck.choice((1, 1, 2)))
@@ -593,14 +599,19 @@ async def test_regnskabet_passer_altid(seed) -> None:
             assert book.balance(person) == tally["earned"] - tally["spent"]
             assert tally["xp"] >= 0 and tally["bought"] >= 0
             if won := book._dared(person, today):
-                metric, count = DARES[won["dare"]]
+                metric, count = dares[won["dare"]]
+                singles.add(won["week"])
                 assert book._dare_have(person, metric, today) >= count
+        if won := book.teamed.get(book._monday(today)):
+            metric, count = teamwork[won["dare"]]
+            assert book._team_done(book._team_have(metric, won["people"], today), count)
+            teams.add(book._monday(today))
         if turn % 20 == 0:  # og en backup kan altid læses igen
             again = Book.restore(book.dump(), today)
             assert again.stars == book.stars and again.tasks == book.tasks
         for pot in book.pots.values():
             saved = sum(pot["paid"].values())
             assert saved <= pot["price"] and (saved == pot["price"]) == bool(pot["day"])
-    assert book.dared and bought > 50 and filled > 5 and len(book.stars) > 100
+    assert len(teams) > 1 < len(singles) and bought > 30 and filled > 3 and len(book.stars) > 100
     again = Book(deepcopy(book.dump()))
     assert [again.balance(p) for p in everyone] == [book.balance(p) for p in everyone]

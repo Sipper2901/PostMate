@@ -332,6 +332,27 @@ async def _remove_birthday(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _lesson(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_lesson(data["lesson"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_lesson(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_lesson(data["id"])
+    await mate.changed()
+
+
+async def _pack_bag(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.pack_bag(data["who"], data["day"], mate.today, bool(data.get("on", True)))
+    await mate.changed()
+
+
+async def _school_off(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.set_settings({"school_off": data["last"]})
+    await mate.changed()
+
+
 async def _gift(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"new": bool(await mate.buy_gift(data["id"], data["by"]))}
 
@@ -431,6 +452,10 @@ ACTIONS: dict[str, Action] = {
     "move_return": _move_return,
     "birthday": _birthday,
     "remove_birthday": _remove_birthday,
+    "lesson": _lesson,
+    "remove_lesson": _remove_lesson,
+    "pack_bag": _pack_bag,
+    "school_off": _school_off,
     "gift": _gift,
     "out": _out,
     "place": _place,

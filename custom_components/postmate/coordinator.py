@@ -34,6 +34,7 @@ from .book import MAX_TASKS, Book, BookError, barcode
 from .const import (
     ANSWER,
     BACKUP,
+    BAG,
     DOMAIN,
     FILES,
     GIFT,
@@ -193,6 +194,20 @@ SAY = {
     "goal_met": ("I nåede ugens mål! 🎉", "You reached this week's goal! 🎉"),
     "dare_met": ("Du klarede ugens udfordring! 🎯", "You beat this week's challenge! 🎯"),
     "dare_text": ("{how}. +{n} point og {xp} XP", "{how}. +{n} points and {xp} XP"),
+    "team_met": ("I klarede familiens udfordring! 🤝", "You beat the family challenge! 🤝"),
+    "team_text": (
+        "{how} sammen. +{n} point og {xp} XP til hver",
+        "{how} together. +{n} points and {xp} XP each",
+    ),
+    "bag_title": ("Tasken til {who} {day}", "The bag for {who} {day}"),
+    "bag_done": ("Pakket", "Packed"),
+    "bag_with": ("{who} skal have {what} med", "{who} needs to bring {what}"),
+    "v_bag": ("{who} skal have {what} med {day}.", "{who} needs to bring {what} {day}."),
+    "v_no_bag": (
+        "{who} skal ikke have noget særligt med {day}.",
+        "{who} doesn't need to bring anything special {day}.",
+    ),
+    "v_no_who": ("Den person kender jeg ikke.", "I don't know that person."),
     "goal_text": ("{xp} XP sammen", "{xp} XP together"),
     "bought": ("{who} har købt: {what}", "{who} bought: {what}"),
     "pot_full": ("I nåede det! {what}", "You made it! {what}"),
@@ -264,6 +279,14 @@ SENTENCES = {
         "(skriv|sæt) {text} på (opslagstavlen|tavlen)",
         "(put|write) {text} on the (notice board|board)",
     ],
+    "bag": [
+        "hvad skal {who} have med [i skole] [i dag]",
+        "what does {who} need to bring [to school] [today]",
+    ],
+    "bag_next": [
+        "hvad skal {who} have med [i skole] i morgen",
+        "what does {who} need to bring [to school] tomorrow",
+    ],
     "stars": [
         "hvor mange (stjerner|point|xp) har {who}",
         "how many (stars|points|xp) does {who} have",
@@ -310,6 +333,8 @@ class PostMate:
                 "packs",
                 "machines",
                 "dared",
+                "teamed",
+                "lessons",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -483,7 +508,22 @@ class PostMate:
              "note": self.names(task), "when": at.isoformat() if (at := self.at(task)) else ""}
             for task in self.due()[:10]
         ]  # fmt: skip
+        rows += [
+            {"id": f"bag-{who}", "icon": "🎒", "text": self._bag_text(who, bags),
+             "note": self.day_name(self.bag_day.isoformat())}
+            for who, bags in self.book.bags(self.bag_day).items()
+        ]  # fmt: skip
         return [{**row, "level": "today", "url": f"/{PANEL_URL}"} for row in rows]
+
+    @property
+    def bag_day(self) -> date:
+        """Om formiddagen gælder det dagens taske. Efter middag er det den til i morgen."""
+        late = self.now.astimezone(self.zone).hour >= 12
+        return self.today + timedelta(days=1) if late else self.today
+
+    def _bag_text(self, who: str, rows: list[dict[str, Any]]) -> str:
+        what = listed(list(dict.fromkeys(r["bag"] for r in rows)), self.danish)
+        return self.say("bag_with", who=self.name(who) or who, what=what)
 
     def find(self) -> list[dict[str, Any]]:
         """Alt, man kan søge i fra ✨-menuen. Et pakkenummer kan findes, men vises ikke."""
@@ -506,6 +546,11 @@ class PostMate:
             {"icon": "🎂", "text": b["name"], "note": self.day_name(b["day"]), "url": url}
             for b in self.book.next_birthdays(self.today)
         ]
+        rows += [
+            {"icon": "🎒", "text": r["name"], "note": self.name(r["who"]), "words": r["bag"],
+             "url": f"{url}?school=1"}
+            for r in self.book.lessons.values()
+        ]  # fmt: skip
         return rows
 
     def birthdays(self) -> list[dict[str, Any]]:
@@ -537,6 +582,11 @@ class PostMate:
             name = row["name"] or row["shop"] or self.say("parcel")
             text = self.say("return_today", name=name)
             rows.append({"icon": "↩️", "text": text, "day": row["last"]})
+        for day in (self.today + timedelta(days=n) for n in range(8)):
+            rows += [
+                {"icon": "🎒", "text": self._bag_text(who, bags), "day": day.isoformat()}
+                for who, bags in self.book.bags(day).items()
+            ]
         return [r for r in rows if r["day"] <= last]
 
     def day_name(self, day: str) -> str:
@@ -684,6 +734,19 @@ class PostMate:
             except BookError:
                 return self.say("v_no_note")
             return self.say("v_note")
+        if what in ("bag", "bag_next"):
+            day = self.bag_day if what == "bag" else self.today + timedelta(days=1)
+            pupils = dict.fromkeys(row["who"] for row in self.book.lessons.values())
+            asked = slots.get("who", "")
+            who = next((w for w in pupils if same_person(asked, self.name(w))), None)
+            if who is None:
+                return self.say("v_no_who")
+            bags = [r["bag"] for r in self.book.school_day(day) if r["who"] == who and r["bag"]]
+            when = self.day_name(day.isoformat())
+            if not bags:
+                return self.say("v_no_bag", who=self.name(who), day=when)
+            things = listed(list(dict.fromkeys(bags)), self.danish)
+            return self.say("v_bag", who=self.name(who), what=things, day=when)
         wanted = slots.get("who", "").casefold()
         for kid in self.book.settings["players"]:
             if wanted and same_person(wanted, self.name(kid)):
@@ -1035,6 +1098,10 @@ class PostMate:
             "stars": {k: self.book.balance(k) for k in settings["players"]},
             "game": self.book.standing(self.today),
             "dare": self.book.dare(self.today),
+            "team": self.book.team(self.today),
+            "lessons": [{"id": k, **x} for k, x in self.book.lessons.items()],
+            "school": self.school(),
+            "packed": self.book.packed,
             "shop": [
                 {"id": k, **{n: v for n, v in x.items() if n != "std"}}
                 for k, x in (self.book.shop or {}).items()
@@ -1060,6 +1127,13 @@ class PostMate:
             "late": sorted(self._late) + (["bins"] if self._bins_late else []),
             "settings": {k: v for k, v in self.book.settings.items() if k != "ready"},
         }
+
+    def school(self) -> list[dict[str, Any]]:
+        """De to næste skoledage inden for en uge."""
+        days = (self.today + timedelta(days=n) for n in range(7))
+        rows = [{"day": d.isoformat(), "rows": found} for d in days
+                if (found := self.book.school_day(d))]  # fmt: skip
+        return rows[:2]
 
     def suggest(self) -> dict[str, Any]:
         """Kalendere og sensorer, der ligner affald, og alle andre kalendere."""
@@ -1153,6 +1227,8 @@ class PostMate:
                 await self.remind_birthdays()
             if local.hour == settings["waste_hour"]:
                 await self.remind_waste()
+            if local.hour == settings["school_hour"]:
+                await self.remind_bags()
             if local.hour == settings["morning"]:
                 await self.good_morning()
             if local.hour == settings["task_hour"]:
@@ -1321,6 +1397,24 @@ class PostMate:
                 actions = [{"action": OUT + tomorrow, "title": self.say("out")}]
                 await self._push(title, self.say("waste_text"), "postmate-waste", actions)
 
+    async def remind_bags(self) -> None:
+        """Hvad der skal i tasken. Er den pakket, eller er I på rejse, er der stille."""
+        if self.book.away:
+            return
+        day = self.bag_day
+        for who, bags in self.book.bags(day).items():
+            title = self.say("bag_title", who=self.name(who) or who, day=self.day_name(str(day)))
+            text = "\n".join(f"{r['at']} {r['name']}: {r['bag']}".strip() for r in bags)
+            actions = [{"action": f"{BAG}{day}:{who}", "title": self.say("bag_done")}]
+            await self._push(title, text, f"postmate-bag-{who}", actions, self._bag_phones(who))
+
+    def _bag_phones(self, who: str) -> list[str]:
+        """Et barns taske er også for de voksne."""
+        phones = self.phones_of(who)
+        if who in self.book.settings["kids"]:
+            phones = [*phones, *self.book.settings["phones"]]
+        return list(dict.fromkeys(phones))
+
     async def good_morning(self) -> None:
         for phone in dict.fromkeys(self.book.settings["phones"]):
             await self._good_morning(phone)
@@ -1340,6 +1434,12 @@ class PostMate:
                 if row["status"] == status:
                     name = row["name"] or row["carrier"] or self.say("parcel")
                     rows.append(f"{icon} {self.say(status, name=name)}")
+        if not self.book.away:
+            rows += [
+                "🎒 " + self._bag_text(who, bags)
+                for who, bags in self.book.bags(self.today).items()
+                if phone in self._bag_phones(who)
+            ]
         if self.book.settings["tasks"]:
             rows += [self._task_line(t) for t in self.due() if phone in self._phones_for(t)]
         for row in self.overview():
@@ -1517,6 +1617,13 @@ class PostMate:
             self.hass.bus.async_fire("postmate_challenge", {"who": who, "text": how})
             title, phones = self.say("dare_met"), self._own_phones([who])
             self._later(title, text, f"postmate-dare-{who}", None, phones, who, "game")
+        if won := self.book.team_won(self.today):
+            how = (self.book.team(self.today) or {})["text"][lang]
+            points = next(iter(won.values()))
+            text = self.say("team_text", how=how, n=points, xp=min(points, MAX_XP))
+            self.hass.bus.async_fire("postmate_family_challenge", {"who": list(won), "text": how})
+            phones = self._own_phones(won) or self.book.settings["phones"]
+            self._later(self.say("team_met"), text, "postmate-team", None, phones, "", "game")
         together = self.book.goal(self.today)
         for who, row in self.book.standing(self.today).items():
             new = [TROPHIES[key] for key in self.book.check_won(who, self.today)]
@@ -2129,6 +2236,10 @@ class PostMate:
                 await self.serve(action.removeprefix(SERVED), True, by)
             elif action.startswith(GIFT):
                 await self.buy_gift(action.removeprefix(GIFT), by)
+            elif action.startswith(BAG):
+                day, _, who = action.removeprefix(BAG).partition(":")
+                self.book.pack_bag(who, day, self.today)
+                await self.changed()
             elif action.startswith(KEEP):
                 self.book.keep(action.removeprefix(KEEP))
                 await self.changed()
