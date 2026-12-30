@@ -18,6 +18,8 @@
 - 🤝 **Familiens udfordring.** Et mål om ugen, som I kun kan nå sammen, fx *Lav 16 opgaver sammen*. Alle skal hjælpe med mindst én, og når I er i mål, får alle bonussen.
 - 🎒 **Skoleskema.** Skriv ind, hvem der har hvad hvilke dage, og hvad der skal i tasken. Aftenen før kommer der en besked, fx *Idræt: gymnastiktøj*, og med et tryk på *Pakket* ved alle, at den er klar. Fagene kan have lige og ulige uger, og i ferien holder skemaet pause. Spørg også Assist: *Hvad skal Anna have med i morgen?*
 - 💊 **Husk medicin.** Skriv, hvem der skal have hvad hvornår. Så kommer der besked med knappen *Taget*, og igen efter en halv time. Den siger også til, når der er til en uge eller mindre. Du vælger selv, om alle hjemme må se den. Det er kun en hjælp til at huske, så stol ikke alene på den.
+- 🤒 **Sygedage.** Skriv temperatur, medicin og bemærkninger ned time for time. Så kan den anden voksne se det, og med *Kopiér til lægen* har du hele forløbet klar. Børn ser kun deres eget.
+- 🐾 **Kæledyr.** Alle kan se, om hunden har fået mad, og hvem der gav den. Får den ikke, kan der komme besked efter en halv time. Vaccine, ormekur og dyrlæge bliver husket en uge før og på dagen.
 - 🧳 **Pakkelister.** Vælg weekend, sol, ski eller camping, og hvem der skal med, så er det meste skrevet ind. Alle krydser af på samme liste, og aftenen før kommer der besked om det, der mangler.
 - 🗒️ **Huskelister.** Skriv det, I skal huske, i punkter, og vælg, hvornår det skal være klar. PostMate spørger *Har du husket …?* inden, med det, der mangler: dagen før eller op til en uge før, og igen på dagen. Det, der er krydset af, bliver streget over og stående. Tryk *Løst*, så ryger listen ned under *Løst*, og der bliver den, til I sletter den. En liste kan også komme igen hver dag, uge eller måned.
 - 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
@@ -31,6 +33,7 @@
 - 📱 **Hver sin telefon.** Nye opgaver, og opgaver der venter på et svar, går til den rigtige persons telefon. Mangler svaret næste dag, kommer der en påmindelse. PostMate finder selv telefonen, eller du vælger den under tandhjulet.
 - ↩️ **Returfrist.** Skriv den sidste dag for at sende noget retur, så får du besked i tide.
 - 🎂 **Fødselsdage.** Få besked i god tid. MenuMate kan foreslå kage, og BarMate drinks.
+- 💡 **Gaveidéer.** Skriv en idé ned, når I får den, med pris og link. Før fødselsdagen siger beskeden, at der er idéer. Den, der skal have gaven, kan ikke se dem, og en fælles skærm viser kun dem til folk uden for huset.
 - 📦 **Pakker uden andre integrationer.** Skriv nummeret, så følger PostMate selv pakken hos PostNord, GLS, Danske Fragtmænd og Budbee.
 - ⏰ **Ingen pakker retur.** Få besked to dage før og på den sidste dag, en pakke kan hentes. Kender ingen fristen, kommer beskeden efter fem dage.
 - 📍 **Tæt på pakkeshoppen.** Vælg en zone, så får du besked om pakken, når du kommer forbi.
@@ -42,7 +45,7 @@
 - 🔑 **Koder er skjult**, til man trykker, så gæster ikke ser dem.
 - 📌 **Opslag** til dem derhjemme.
 - 🗳️ **Afstemninger.** *Hvad skal vi lave lørdag?* Skriv to til otte muligheder, og vælg, hvem der må stemme. Alle får det på telefonen, og når alle har stemt, eller den sidste dag er gået, får I at vide, hvad det blev til. Stillingen er skjult, til man selv har stemt.
-- 🧸 **Barnepigeside.** Vigtige numre, adressen, sengetider, allergier og aftenens opgaver på én side. Del den som et link eller en QR-kode. Linket virker fra 6 timer til 7 dage og udløber så af sig selv, og du kan lukke det før. Den, der har linket, kan kun se den side.
+- 🧸 **Barnepigeside.** Vigtige numre, adressen, sengetider, allergier og aftenens opgaver på én side. Del den som et link eller en QR-kode. Linket virker fra 6 timer til 7 dage og udløber så af sig selv, og du kan lukke det før. Aftensmaden fra MenuMate står der også, og barnepigen kan sætte flueben ved opgaverne, så I kan følge med ude i byen. Den, der har linket, kan kun se den side.
 - 💬 **Spørg nogen på deres telefon.** Skriv et opslag, vælg personen, og få svaret tilbage på tavlen. De kan svare med ét tryk eller skrive selv.
 - ☑️ **Opgaver til hinanden.** Giv en opgave til en eller flere, sæt en dag og et klokkeslæt på, eller vælg *Nu*, hvis det haster. Lad den gentage sig eller gå på skift. Der kommer en besked en halv time før klokkeslættet, og når det er nu. Noten og de seneste kommentarer står direkte på sedlen. Tavlen viser, hvad der mangler, er i gang og er lavet. Den er også en huskeliste i Home Assistant og et eget kort.
 - 🎨 **Din egen opslagstavle.** Kork med nåle, whiteboard med magneter, kridttavle, filt, træ, skifer eller en tørresnor med klemmer. Vælg også papir, farver og skrift.

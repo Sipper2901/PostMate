@@ -416,6 +416,81 @@ async def _case(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"id": key}
 
 
+async def _gift_idea(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_gift(data["gift"], data["by"], mate.people)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _got_gift(mate: PostMate, data: dict[str, Any]) -> None:
+    on = bool(data.get("on", True))
+    mate.book.got_gift(data["id"], on, data["by"], mate.people, mate.today)
+    await mate.changed()
+
+
+async def _remove_gift(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_gift(data["id"], data["by"], mate.people)
+    await mate.changed()
+
+
+async def _sick(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.start_sick(data["who"], data["by"], mate.local)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _sick_note(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.note_sick(data["id"], data["note"], data["by"], mate.local)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_sick_note(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_sick_row(data["id"], data["note"], data["by"])
+    await mate.changed()
+
+
+async def _well(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.well(data["id"], bool(data.get("on", True)), data["by"], mate.local)
+    await mate.changed()
+
+
+async def _remove_sick(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_sick(data["id"], data["by"])
+    await mate.changed()
+
+
+async def _pet(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_pet(data["pet"], mate.local)
+    await mate.changed()
+    return {"id": key}
+
+
+async def _remove_pet(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_pet(data["id"])
+    await mate.changed()
+
+
+async def _feed(mate: PostMate, data: dict[str, Any]) -> None:
+    await mate.feed(data["id"], data["meal"], bool(data.get("on", True)), data["by"])
+
+
+async def _care(mate: PostMate, data: dict[str, Any]) -> Any:
+    key = mate.book.save_care(data["id"], data["care"])
+    await mate.changed()
+    return {"id": key}
+
+
+async def _cared(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.cared(data["id"], data["care"], mate.today)
+    await mate.changed()
+
+
+async def _remove_care(mate: PostMate, data: dict[str, Any]) -> None:
+    mate.book.remove_care(data["id"], data["care"])
+    await mate.changed()
+
+
 async def _sitter(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.save_sitter(data["sitter"], data["by"])
     await mate.changed()
@@ -566,6 +641,20 @@ ACTIONS: dict[str, Action] = {
     "tick_point": _tick_point,
     "remove_point": _remove_point,
     "case": _case,
+    "gift_idea": _gift_idea,
+    "got_gift": _got_gift,
+    "remove_gift": _remove_gift,
+    "sick": _sick,
+    "sick_note": _sick_note,
+    "remove_sick_note": _remove_sick_note,
+    "well": _well,
+    "remove_sick": _remove_sick,
+    "pet": _pet,
+    "remove_pet": _remove_pet,
+    "feed": _feed,
+    "care": _care,
+    "cared": _cared,
+    "remove_care": _remove_care,
     "sitter": _sitter,
     "sitter_link": _sitter_link,
     "remove_case": _remove_case,

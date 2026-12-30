@@ -18,6 +18,8 @@
 - 🤝 **Family challenge.** A weekly goal you can only reach together, such as *Do 16 tasks together*. Everyone has to help with at least one, and when you make it, everyone gets the bonus.
 - 🎒 **School timetable.** Enter who has what on which days, and what goes in the bag. A message comes the evening before, such as *PE: gym clothes*, and one tap on *Packed* tells everyone it's ready. Lessons can have odd and even weeks, and the timetable pauses during holidays. You can also ask Assist: *What does Anna need to bring tomorrow?*
 - 💊 **Medicine reminders.** Enter who takes what and when. You get a message with a *Taken* button, and again after half an hour. It also tells you when there is a week or less left. You choose whether everyone at home can see it. It's only a memory aid, so don't rely on it alone.
+- 🤒 **Sick days.** Write down temperature, medicine and notes hour by hour. The other adult can see it, and *Copy for the doctor* has the whole course ready. Children only see their own.
+- 🐾 **Pets.** Everyone can see whether the dog has been fed, and by whom. If it hasn't, a message can be sent after half an hour. Vaccination, worming and vet visits are remembered a week before and on the day.
 - 🧳 **Packing lists.** Choose weekend, sun, skiing or camping and who is coming, and most of it is filled in. Everyone ticks off the same list, and the evening before you're told what's missing.
 - 🗒️ **Checklists.** Write what you need to remember as a list and choose when it must be ready. PostMate asks *Have you remembered …?* beforehand with whatever is missing: the day before or up to a week before, and again on the day. Items you tick off are crossed out but stay on the list. Press *Done* and the list moves down under *Done*, where it stays until you delete it. A list can also come back every day, week or month.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
@@ -31,6 +33,7 @@
 - 📱 **A phone for each person.** New tasks, and tasks waiting for an answer, go to the right person's phone. If the answer is still missing the next day, there's a reminder. PostMate finds the phone itself, or you choose it under the gear.
 - ↩️ **Return deadlines.** Enter the last day to send something back, and you are told in time.
 - 🎂 **Birthdays.** Get told well ahead. MenuMate can suggest a cake, and BarMate drinks.
+- 💡 **Gift ideas.** Write an idea down when you get it, with price and link. Before the birthday, the message says there are ideas. The person getting the gift can't see them, and a shared screen only shows those for people outside the home.
 - 📦 **Parcels without other integrations.** Enter the number, and PostMate follows the parcel itself at PostNord, GLS, Danske Fragtmænd and Budbee.
 - ⏰ **No parcels sent back.** Get a message two days before and on the last day a parcel can be collected. If nobody knows the deadline, the message comes after five days.
 - 📍 **Near the parcel shop.** Choose a zone, and you are told about the parcel when you pass by.
@@ -42,7 +45,7 @@
 - 🔑 **Codes are hidden** until tapped, so visitors don't see them.
 - 📌 **Notes** to the others at home.
 - 🗳️ **Votes.** *What shall we do on Saturday?* Write two to eight options and choose who can vote. Everyone gets it on their phone, and when all have voted or the last day has passed, you are told the result. The score is hidden until you have voted yourself.
-- 🧸 **Babysitter page.** Important numbers, the address, bedtimes, allergies and tonight's jobs on one page. Share it as a link or a QR code. The link works for 6 hours to 7 days and then expires by itself, and you can close it sooner. Whoever has the link can only see that page.
+- 🧸 **Babysitter page.** Important numbers, the address, bedtimes, allergies and tonight's jobs on one page. Share it as a link or a QR code. The link works for 6 hours to 7 days and then expires by itself, and you can close it sooner. Whoever has the link can only see that page. Dinner from MenuMate is on it too, and the babysitter can tick off the jobs, so you can follow along while you're out.
 - 💬 **Ask someone on their phone.** Write a note, choose the person, and get the answer back on the board. They can answer with one tap or write their own.
 - ☑️ **Tasks for each other.** Give a task to one or more people, set a day and a time, or choose *Now* if it's urgent. Let it repeat or take turns. A message comes half an hour before the time and when the time is up. The note and the latest comments are right there on the slip. The board shows what is left, in progress and done. It is also a to-do list in Home Assistant and a card of its own.
 - 🎨 **Your own notice board.** Cork with pins, a whiteboard with magnets, a chalkboard, felt, wood, slate or a line with clips. Choose paper, colours and handwriting too.

@@ -119,6 +119,47 @@ def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
         book.tidy(today)
 
 
+def _home(rnd: random.Random, book: Book, now: datetime) -> None:
+    """Gaver, sygedage og kæledyr."""
+    today, what, by = now.date(), rnd.randint(0, 9), rnd.choice([*PEOPLE, ""])
+    names = {ANNA: "Anna", BO: "Bo Jensen", KID: "Emil"}
+    gift, ill = rnd.choice([*book.gifts, "nej"]), rnd.choice([*book.sick, "nej"])
+    pet = rnd.choice([*book.pets, "nej"])
+    cares = book.pets[pet]["cares"] if pet in book.pets else []
+    care = rnd.choice([c["id"] for c in cares] or ["nej"])
+    if what <= 1:
+        raw = {"id": rnd.choice(["", gift]), "name": rnd.choice(["Bo", LONG]), "text": LONG,
+               "who": rnd.choice([*PEOPLE, ""]), "price": "99,5",
+               "url": "https://a.dk/x"}  # fmt: skip
+        book.save_gift(raw, by, names)
+        book.got_gift(gift, rnd.random() < 0.5, by, names, today)
+    elif what == 2:
+        book.remove_gift(gift, by, names)
+    elif what == 3:
+        book.start_sick(rnd.choice(PEOPLE), by, now)
+    elif what <= 5:
+        at = (now - timedelta(hours=rnd.randint(0, 90))).isoformat()
+        heat = rnd.choice(["", "38,25", 45, 101])
+        book.note_sick(ill, {"at": at, "heat": heat, "med": LONG}, by, now)
+        book.well(ill, rnd.random() < 0.5, by, now)
+    elif what == 6:
+        meals = rnd.sample(["07:00", "17:00", "", "12:30"], 3)
+        raw = {"id": rnd.choice(["", pet]), "name": LONG, "kind": "dog", "meals": meals}
+        book.save_pet({**raw, "remind": rnd.random() < 0.5, "phone": "12 34 56 78"}, now)
+    elif what == 7:
+        book.feed(pet, f"{today}T07:00", rnd.random() < 0.7, by, now)
+    elif what == 8:
+        raw = {"id": rnd.choice(["", care]), "kind": "worm", "day": str(today), "every": 3}
+        book.save_care(pet, {**raw, "every": rnd.choice([0, 1, 12])})
+    else:
+        book.care_news(today)
+        book.cared(pet, care, today)
+    for who in (*PEOPLE, ""):
+        assert all(g["who"] == "" or who not in ("", g["who"]) for g in book.show_gifts(who, names))
+        assert who != KID or all(s["who"] == KID for s in book.show_sick(who))
+    book.show_pets(today)
+
+
 @pytest.mark.parametrize("seed", range(12))
 def test_alt_er_der_efter_en_backup(seed: int) -> None:
     rnd, book, now = random.Random(seed), Book(), START
@@ -127,7 +168,7 @@ def test_alt_er_der_efter_en_backup(seed: int) -> None:
     for n in range(400):
         now += timedelta(hours=rnd.choice([0, 1, 9]))
         try:
-            rnd.choice([_tasks, _tasks, _points, _rest])(rnd, book, now)
+            rnd.choice([_tasks, _tasks, _points, _rest, _home])(rnd, book, now)
         except BookError:
             continue
         if n % 25 == 0:

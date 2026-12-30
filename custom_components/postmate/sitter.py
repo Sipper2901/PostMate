@@ -1,10 +1,13 @@
 """Barnepigesiden: det, den, der passer børnene, skal vide, på et link, der udløber af sig selv.
 
-Siden er kun til at læse, har ingen kode i sig og kender ikke resten af PostMate. Linket har en
-lang, tilfældig nøgle, og et nyt link gør det gamle ugyldigt."""
+Siden har ingen kode i sig og kender ikke resten af PostMate. Det eneste, den kan ændre, er
+fluebenet ved aftenens opgaver. Linket har en lang, tilfældig nøgle, og et nyt link gør det gamle
+ugyldigt."""
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import hmac
 import re
 import secrets
@@ -31,7 +34,7 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; "
         "frame-ancestors 'none'"
     ),
 }
@@ -42,7 +45,11 @@ WORDS = {
     "kids": ("Børnene", "The kids"),
     "bed": ("Sengetid", "Bedtime"),
     "allergy": ("Allergi", "Allergies"),
+    "dinner": ("Aftensmad", "Dinner"),
     "jobs": ("I aften", "This evening"),
+    "did": ("Lavet {time}", "Done at {time}"),
+    "tick": ("Marker som lavet", "Mark as done"),
+    "untick": ("Fjern markeringen", "Remove the mark"),
     "info": ("Godt at vide", "Good to know"),
     "until": ("Siden kan ses til {when}.", "This page can be seen until {when}."),
     "over": ("Linket virker ikke længere", "The link no longer works"),
@@ -61,15 +68,26 @@ text-decoration:none;font-weight:650}
 .kid+.kid{border-top:1px solid #ddd3c2;margin-top:12px;padding-top:12px}
 .alert{background:#ffe1dc;color:#7a1508;border-radius:10px;padding:8px 12px;margin-top:6px;
 font-weight:650}
-.text{white-space:pre-line}ul{padding-left:22px}li{margin:4px 0}small{color:#6a5f54}
+.job{display:flex;gap:12px;align-items:center;width:100%;min-height:48px;padding:8px 4px;border:0;
+background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.job i{flex:none;width:28px;height:28px;border:2px solid #1f6b45;border-radius:8px;color:#fff;
+font-style:normal;text-align:center;line-height:24px}.job.on i{background:#1f6b45}
+.job:focus-visible{outline:3px solid #2b2622;border-radius:8px}
+.text{white-space:pre-line}small{color:#6a5f54}
 @media (prefers-color-scheme:dark){body{background:#1b1815;color:#f3ece0}section{background:#2a2622}
 .kid+.kid{border-color:#4a433b}small{color:#bdb1a1}.alert{background:#5b1a10;color:#ffe1dc}
-.call:focus-visible{outline-color:#f3ece0}}"""
+.call:focus-visible,.job:focus-visible{outline-color:#f3ece0}.job i{border-color:#4fae7d}}"""
 
 
 def lines(value: Any, size: int) -> str:
     """Tekst med linjer, uden tomme i enderne."""
     return str(value or "").replace("\r\n", "\n").strip()[:size].strip()
+
+
+def job_rows(jobs: str) -> dict[str, str]:
+    """{nøgle: opgave}. Nøglen følger teksten, så et flueben ikke flytter sig, når listen rettes."""
+    rows = [x.strip() for x in jobs.splitlines() if x.strip()]
+    return {hashlib.sha256(x.encode()).hexdigest()[:12]: x for x in rows}
 
 
 def _rows(value: Any) -> list[Mapping[str, Any]]:
@@ -84,8 +102,8 @@ class Sitter:
     def open_sitter(self, data: Mapping[str, Any]) -> None:
         # {address, numbers: [{name, number}], kids: [{name, bed, allergy, note}], jobs, info}
         self.sitter: dict[str, Any] = data.get("sitter") or {}
-        # Linket, mens det virker: {token, until (UTC)}
-        self.sitter_link: dict[str, str] = data.get("sitter_link") or {}
+        # Linket, mens det virker: {token, until (UTC), done: {opgavens nøgle: klokken}}
+        self.sitter_link: dict[str, Any] = data.get("sitter_link") or {}
 
     def _grown(self, by: str) -> None:
         if by and by in self.settings["kids"]:
@@ -132,7 +150,17 @@ class Sitter:
         if not self.sitter:
             raise BookError("sitter")
         until = (now + timedelta(hours=time)).isoformat(timespec="seconds")
-        self.sitter_link = {"token": secrets.token_urlsafe(18), "until": until}
+        self.sitter_link = {"token": secrets.token_urlsafe(18), "until": until, "done": {}}
+
+    def tick_job(self, job: str, on: bool, now: datetime) -> None:
+        """Barnepigen har lavet en af aftenens opgaver."""
+        if job not in job_rows(self.sitter["jobs"]):
+            raise BookError("gone")
+        done = self.sitter_link.setdefault("done", {})
+        if on:
+            done.setdefault(job, f"{now:%H:%M}")
+        else:
+            done.pop(job, None)
 
     def sitter_open(self, now: datetime) -> bool:
         link = self.sitter_link
@@ -173,7 +201,9 @@ def _html(title: str, body: str, lang: int) -> str:
     )
 
 
-def page(sitter: Mapping[str, Any], until: str, lang: int) -> str:
+def page(
+    sitter: Mapping[str, Any], until: str, lang: int, done: Mapping[str, str], dinner: str = ""
+) -> str:
     """Hele siden. Alt, nogen har skrevet, bliver gjort sikkert til HTML."""
 
     def say(key: str) -> str:
@@ -199,12 +229,20 @@ def page(sitter: Mapping[str, Any], until: str, lang: int) -> str:
         + "</div>"
         for r in sitter["kids"]
     )
-    jobs = "".join(f"<li>{escape(x)}</li>" for x in sitter["jobs"].splitlines() if x.strip())
+    jobs = "".join(
+        ('<button class="job on" name="undo"' if key in done else '<button class="job" name="job"')
+        + f' value="{key}" title="{say("untick" if key in done else "tick")}">'
+        f'<i aria-hidden="true">{"✓" if key in done else ""}</i><span>{escape(x)}'
+        + (f"<br><small>{say('did').format(time=done[key])}</small>" if key in done else "")
+        + "</span></button>"
+        for key, x in job_rows(sitter["jobs"]).items()
+    )
     body = (
         box("numbers", calls)
         + box("address", f"<p>{escape(sitter['address'])}</p>" if sitter["address"] else "")
         + box("kids", kids)
-        + box("jobs", f"<ul>{jobs}</ul>" if jobs else "")
+        + box("dinner", f"<p>🍽️ {escape(dinner)}</p>" if dinner else "")
+        + box("jobs", f'<form method="post">{jobs}</form>' if jobs else "")
         + box("info", f'<p class="text">{escape(sitter["info"])}</p>' if sitter["info"] else "")
         + f"<small>{escape(say('until').format(when=until))}</small>"
     )
@@ -218,17 +256,35 @@ class SitterView(HomeAssistantView):
     name = "api:postmate:sitter"
     requires_auth = False
 
+    def _mate(self, request: web.Request, token: str) -> Any:
+        """PostMate, hvis nøglen passer, og linket ikke er udløbet."""
+        mate = request.app[KEY_HASS].data.get(DOMAIN, {}).get("mate")
+        if mate is None or not mate.book.sitter_open(dt_util.utcnow()):
+            return None
+        good = hmac.compare_digest(mate.book.sitter_link["token"].encode(), token.encode())
+        return mate if good else None
+
     async def get(self, request: web.Request, token: str) -> web.Response:
-        mate, now = request.app[KEY_HASS].data.get(DOMAIN, {}).get("mate"), dt_util.utcnow()
-        lang = 0 if not mate or mate.danish else 1
-        good = mate and mate.book.sitter_open(now)
-        if not good or not hmac.compare_digest(
-            mate.book.sitter_link["token"].encode(), token.encode()
-        ):
+        if (mate := self._mate(request, token)) is None:
+            some = request.app[KEY_HASS].data.get(DOMAIN, {}).get("mate")
+            lang = 0 if not some or some.danish else 1
             body = f"<p>{WORDS['ask'][lang]}</p>"
             html, status = _html(WORDS["over"][lang], body, lang), 404
         else:
-            until = datetime.fromisoformat(mate.book.sitter_link["until"]).astimezone(mate.zone)
-            when = mate.when(f"{until:%Y-%m-%dT%H:%M}")
-            html, status = page(mate.book.sitter, when, lang), 200
+            link = mate.book.sitter_link
+            until = datetime.fromisoformat(link["until"]).astimezone(mate.zone)
+            when, done = mate.when(f"{until:%Y-%m-%dT%H:%M}"), link.get("done", {})
+            html = page(mate.book.sitter, when, 0 if mate.danish else 1, done, mate.dish())
+            status = 200
         return web.Response(text=html, status=status, content_type="text/html", headers=HEADERS)
+
+    async def post(self, request: web.Request, token: str) -> web.Response:
+        """Et flueben. Bagefter bliver siden hentet igen, så et nyt kig ikke sender det to gange."""
+        if (mate := self._mate(request, token)) is None:
+            return await self.get(request, token)
+        if (request.content_length or 0) <= 1000:
+            form = await request.post()
+            job = str(form.get("job") or form.get("undo") or "")
+            with contextlib.suppress(BookError):  # opgaven er lige rettet derhjemme
+                await mate.tick_job(job, "job" in form)
+        raise web.HTTPSeeOther(f"{URL}/{token}", headers=HEADERS)

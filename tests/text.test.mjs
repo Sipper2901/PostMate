@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { curve } from "../custom_components/postmate/frontend/sick.js";
 import { badge, medal } from "../custom_components/postmate/frontend/medal.js";
 import { TEXT } from "../custom_components/postmate/frontend/text.js";
 import { CARRIER_NAMES, trackLink, wasteIcon } from "../custom_components/postmate/frontend/read.js";
@@ -9,13 +10,13 @@ const root = new URL("../custom_components/postmate/", import.meta.url);
 const read = (name) => fs.readFileSync(new URL(name, root), "utf8");
 
 test("alle tekster findes på begge sprog og bliver brugt", () => {
-  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/votes.js") + read("frontend/sitter.js") + read("frontend/lists.js");
+  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/votes.js") + read("frontend/sitter.js") + read("frontend/lists.js") + read("frontend/gifts.js") + read("frontend/sick.js") + read("frontend/pets.js");
   for (const [key, pair] of Object.entries(TEXT)) {
     assert.equal(pair.length, 2, key);
     assert.ok(pair.every(Boolean), key);
     const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
     assert.equal(holes(pair[0]), holes(pair[1]), key);
-    if (/^((e|s|t|r|l|c|h|g)_|idea\d|(board|pin|paper|hand)(_|$))/.test(key) || key === "cardTitle") continue; // sat sammen af to dele, eller kortets opsætning
+    if (/^((e|s|t|r|l|c|h|g|pet|care)_|idea\d|(board|pin|paper|hand)(_|$))/.test(key) || key === "cardTitle") continue; // sat sammen af to dele, eller kortets opsætning
     assert.ok(code.includes(`"${key}"`), `${key} bruges ikke`);
   }
   for (const [, key] of code.matchAll(/this\.t\("(\w+)"/g)) assert.ok(TEXT[key], key);
@@ -26,7 +27,15 @@ test("alle tekster findes på begge sprog og bliver brugt", () => {
   for (const [, key] of code.matchAll(/say\([\w.]+, "(\w+)"/g)) assert.ok(TEXT[key], key);
 });
 test("fejlkoder har en tekst", () => {
-  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "votes.py", "sitter.py", "lists.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
+  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "votes.py", "sitter.py", "lists.py", "gifts.py", "sick.py", "pets.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
+});
+test("kurven over temperaturen bliver på billedet", () => {
+  const row = (at, heat) => ({ at, heat });
+  assert.deepEqual(curve([row("2027-01-04T08:00", 38), row("2027-01-04T09:00", null)]), []);
+  const points = curve([row("2027-01-04T08:00", 38), row("2027-01-04T20:00", 39.5), row("2027-01-05T08:00", 37.2)]);
+  assert.ok(points.every((p) => p.x >= 8 && p.x <= 312 && p.y >= 16 && p.y <= 122), JSON.stringify(points));
+  assert.ok(points[1].y < points[0].y && points[2].y > points[0].y);
+  assert.ok(curve([row("2027-01-04T08:00", 38), row("2027-01-04T08:00", 38)]).every((p) => Number.isFinite(p.x + p.y)));
 });
 test("tilstande har en tekst", () => {
   for (const [, key] of read("sources.py").split("STATUSES = (")[1].split(")")[0].matchAll(/"(\w+)"/g)) assert.ok(TEXT[`s_${key}`], key);

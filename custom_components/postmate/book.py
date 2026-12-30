@@ -17,10 +17,13 @@ from .fields import person as _who
 from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
+from .gifts import Gifts
 from .lists import Lists
 from .machines import MAX_MACHINES, Machines
+from .pets import Pets
 from .pills import Pills
 from .school import School
+from .sick import Sick
 from .sitter import Sitter
 from .sources import STATUSES
 from .votes import MAX_VOTES, MIN_VOTES, Votes
@@ -107,7 +110,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
+class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter, Gifts, Sick, Pets):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -159,6 +162,9 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
         self.open_cases(data)
         self.open_lists(data)
         self.open_sitter(data)
+        self.open_gifts(data)
+        self.open_sick(data)
+        self.open_pets(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -180,6 +186,9 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
             "lists": self.lists,
             "sitter": self.sitter,
             "sitter_link": self.sitter_link,
+            "gifts": self.gifts,
+            "sick": self.sick,
+            "pets": self.pets,
             "away": self.away,
             "settings": self.settings,
         }
@@ -670,6 +679,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
         self.packed = {who: day for who, day in self.packed.items() if day >= now}
         self.tidy_pills(today)
+        self.tidy_pets(today)
         late = (today - timedelta(days=30)).isoformat()  # så den samme pakke ikke kommer igen
         self.returns = {k: r for k, r in self.returns.items() if r["last"] >= late}
         month = (today - timedelta(days=30)).isoformat()
@@ -799,6 +809,9 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
             book.restore_cases(raw)
             book.restore_lists(raw)
             book.restore_sitter(raw)
+            book.restore_gifts(raw)
+            book.restore_sick(raw)
+            book.restore_pets(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -827,6 +840,9 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
         self.add_cases(other)
         self.add_lists(other)
         self.add_sitter(other)
+        self.add_gifts(other)
+        self.add_sick(other)
+        self.add_pets(other)
         self.returns = {**self.returns, **_new(self.returns, other.returns, MAX_RETURNS)}
         born = {(b["name"].casefold(), b["day"]) for b in self.birthdays.values()}
         more = {
