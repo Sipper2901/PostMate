@@ -9,7 +9,7 @@ const root = new URL("../custom_components/postmate/", import.meta.url);
 const read = (name) => fs.readFileSync(new URL(name, root), "utf8");
 
 test("alle tekster findes på begge sprog og bliver brugt", () => {
-  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/lists.js");
+  const code = read("frontend/postmate.js") + read("frontend/game.js") + read("frontend/together.js") + read("frontend/proof.js") + read("frontend/school.js") + read("frontend/pills.js") + read("frontend/cases.js") + read("frontend/votes.js") + read("frontend/sitter.js") + read("frontend/lists.js");
   for (const [key, pair] of Object.entries(TEXT)) {
     assert.equal(pair.length, 2, key);
     assert.ok(pair.every(Boolean), key);
@@ -26,7 +26,7 @@ test("alle tekster findes på begge sprog og bliver brugt", () => {
   for (const [, key] of code.matchAll(/say\([\w.]+, "(\w+)"/g)) assert.ok(TEXT[key], key);
 });
 test("fejlkoder har en tekst", () => {
-  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "lists.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
+  for (const file of ["book.py", "fields.py", "game.py", "together.py", "machines.py", "school.py", "pills.py", "cases.py", "votes.py", "sitter.py", "lists.py", "__init__.py", "coordinator.py"]) for (const [, key] of read(file).matchAll(/BookError\("(\w+)"\)/g)) assert.ok(TEXT[`e_${key}`], key);
 });
 test("tilstande har en tekst", () => {
   for (const [, key] of read("sources.py").split("STATUSES = (")[1].split(")")[0].matchAll(/"(\w+)"/g)) assert.ok(TEXT[`s_${key}`], key);
@@ -56,7 +56,7 @@ test("det, alle er fælles om, bruger ikke noget, kun siden har", () => {
   const page = read("frontend/postmate.js");
   const [from, to] = [page.indexOf("class PostMatePanel"), page.indexOf("class PostMateCard")];
   const methods = (code) => new Set([...code.matchAll(/^ {2}(?:async |get |set )?(\w+)\(.*\) \{$/gm)].map((m) => m[1]));
-  const mixins = ["game", "together", "proof", "school", "pills", "cases"].map((x) => read(`frontend/${x}.js`)).join("\n");
+  const mixins = ["game", "together", "proof", "school", "pills", "cases", "votes", "sitter"].map((x) => read(`frontend/${x}.js`)).join("\n");
   const shared = page.slice(0, from) + mixins;
   const have = methods(shared);
   const only = [...methods(page.slice(from, to))].filter((x) => !have.has(x) && x !== "draw");

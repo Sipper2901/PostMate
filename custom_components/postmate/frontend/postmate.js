@@ -5,6 +5,8 @@ import { withProof } from "./proof.js";
 import { withCases } from "./cases.js";
 import { withLists } from "./lists.js";
 import { withPills } from "./pills.js";
+import { withSitter } from "./sitter.js";
+import { withVotes } from "./votes.js";
 import { withSchool } from "./school.js";
 import { withTogether } from "./together.js";
 import { hubTitle, offerUndo, openHub } from "./hub.js";
@@ -167,6 +169,8 @@ details > textarea { width: 100%; }
 :host([data-pin=magnet]) .slip::before { top: -9px; width: 26px; height: 26px; margin-left: -13px; background: radial-gradient(circle at 40% 30%, #fff7, transparent 45%), var(--pin); box-shadow: 0 2px 3px #0007, inset 0 -2px 3px #0005; }
 :host([data-pin=tape]) .slip::before { top: -10px; width: 64px; height: 20px; margin-left: -32px; border-radius: 1px; background: #fffbe199; box-shadow: 0 1px 2px #0003; transform: rotate(-3deg); }
 :host([data-pin=clip]) .slip::before { top: -14px; width: 14px; height: 32px; margin-left: -7px; border-radius: 3px; background: linear-gradient(90deg, #0000 45%, #0004 46% 54%, #0000 55%), linear-gradient(#e3b981, #c18f55); box-shadow: 1px 2px 3px #0006; }
+.qrbox { max-width: 260px; margin: 12px auto; } .qrbox svg { display: block; width: 100%; border-radius: 12px; } fieldset.kid { border: 1px solid var(--po-soft); border-radius: 12px; padding: 0 12px 12px; margin: 10px 0; }
+.vote { margin-top: 6px; } .vote small { display: block; overflow-wrap: anywhere; } .vote i { display: block; height: 8px; min-width: 3px; border-radius: 4px; background: currentColor; opacity: .55; }
 .answers small { display: block; } .answers b { font-weight: 700; } .slip .acts { flex-wrap: wrap; gap: 6px; margin-top: 8px; } .post .btn { padding: 6px 12px; }
 .p-yellow { --paper: #ffec8a; } .p-pink { --paper: #ffc4d6; } .p-blue { --paper: #bfe3ff; } .p-green { --paper: #cdeeb4; } .p-orange { --paper: #ffd2a1; } .p-white { --paper: #fffdf6; }
 :host([data-paper=white]) .slip[data-auto="1"] { --paper: #fffdf6; } :host([data-paper=yellow]) .slip[data-auto="1"] { --paper: #ffec8a; } :host([data-paper=kraft]) .slip[data-auto="1"] { --paper: #e2c08f; }
@@ -586,6 +590,7 @@ class Plain extends HTMLElement {
 
   /** Hvem der har svaret, hvem der mangler, og knapper til en selv. */
   replies(n) {
+    if (n.vote) return this.voteBox(n);
     const { to = [], choices = [], replies = {}, ask, by } = n;
     const from = this.who(by) ? `<small>${this.t("from", { who: this.who(by) })}</small>` : "";
     if (!to.length) return from;
@@ -599,6 +604,7 @@ class Plain extends HTMLElement {
   replyForm(id) {
     const n = this.data.notes.find((x) => x.id === id);
     if (!n) return;
+    if (n.vote) return void (n.closed || this.voteForm(n));
     const waits = n.to.filter((x) => !n.replies[x]);
     const people = waits.length ? waits : n.to;
     const me = people.includes(this.me()) ? this.me() : people[0];
@@ -610,7 +616,7 @@ class Plain extends HTMLElement {
   }
 
   noteCard() {
-    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}${this.data.pills.length || !this.people().length || !this.grown ? "" : `<div class="acts"><button class="btn" data-act="pills">💊 ${this.t("addPills")}</button></div>`}${this.data.lists.length ? "" : `<div class="acts"><button class="btn" data-act="new-list">🗒️ ${this.t("addList")}</button></div>`}${this.data.cases.length ? "" : `<div class="acts"><button class="btn" data-act="cases">🧳 ${this.t("addCases")}</button></div>`}</section>`;
+    return `<section class="card wall"><h2><span>${this.t("notes")}</span><button data-act="new-note" aria-label="${this.t("addNote")}">＋</button></h2>${this.data.notes.length ? `<div class="slips">${this.data.notes.map((n) => `<div class="post slip" ${this.slip(n.id, "", n.color)}><span>${esc(n.text)}${this.replies(n)}</span><button class="x" data-act="remove_note" data-id="${esc(n.id)}" aria-label="${this.t("done")}">✓</button></div>`).join("")}</div>` : `<p class="sub">${this.t("noNotes")}</p>`}${this.people().length > 1 || this.grown ? `<div class="acts">${this.people().length > 1 ? `<button class="btn" data-act="new-vote">🗳️ ${this.t("newVote")}</button>` : ""}${this.grown ? `<button class="btn" data-act="sitter">🧸 ${this.t("sitter")}</button>` : ""}</div>` : ""}${this.data.birthdays.length ? "" : `<div class="acts"><button class="btn" data-act="birthday">🎂 ${this.t("addBirthday")}</button></div>`}${this.data.lessons.length || !this.people().length ? "" : `<div class="acts"><button class="btn" data-act="lessons">🎒 ${this.t("addSchool")}</button></div>`}${this.data.pills.length || !this.people().length || !this.grown ? "" : `<div class="acts"><button class="btn" data-act="pills">💊 ${this.t("addPills")}</button></div>`}${this.data.lists.length ? "" : `<div class="acts"><button class="btn" data-act="new-list">🗒️ ${this.t("addList")}</button></div>`}${this.data.cases.length ? "" : `<div class="acts"><button class="btn" data-act="cases">🧳 ${this.t("addCases")}</button></div>`}</section>`;
   }
 
   people() {
@@ -860,7 +866,7 @@ class Plain extends HTMLElement {
   }
 }
 
-const Base = withLists(withCases(withPills(withSchool(withProof(withTogether(withGame(Plain)))))));
+const Base = withSitter(withVotes(withLists(withCases(withPills(withSchool(withProof(withTogether(withGame(Plain)))))))));
 
 class PostMatePanel extends Base {
   constructor() {
@@ -1062,9 +1068,9 @@ class PostMatePanel extends Base {
     return this.do("parcel", { parcel: { name: p.name, carrier: p.carrier, number: p.number, who: p.who, status: "delivered" } });
   }
 
-  noteForm() {
-    this.open(`${this.head(this.t("addNote"))}<form><label>${this.t("note")}<textarea name="text" rows="3" maxlength="300" required></textarea></label>${this.people().length ? `<h3>📱 ${this.t("tellWho")}</h3><div class="pails">${this.people().map(([id, name]) => `<label><input type="checkbox" name="to" value="${esc(id)}">${esc(name)}</label>`).join("")}</div>
-      <div id="how" hidden><h3>💬 ${this.t("wantReply")}</h3><div class="pails">${["yes", "text", "own", "no"].map((x, i) => `<label><input type="radio" name="how" value="${x}" ${i ? "" : "checked"}>${this.t(`h_${x}`)}</label>`).join("")}</div><div id="own" hidden>${this.field("choices", "", 'maxlength="95"')}</div><small id="nophone"></small></div>` : ""}${this.field("noteUntil", "", `type="date" min="${esc(this.data.today)}"`)}<small>${this.t("noteHint")}</small><h3>${this.t("paperColor")}</h3><div class="pails papers">${["", "yellow", "pink", "blue", "green", "orange", "white"].map((c) => `<label class="p-${c || "auto"}"><input type="radio" name="color" value="${c}" ${c ? "" : "checked"} aria-label="${this.t(`c_${c || "auto"}`)}">${c ? "" : this.t("c_auto")}</label>`).join("")}</div>
+  noteForm(vote = false) {
+    this.open(`${this.head(this.t(vote ? "newVote" : "addNote"))}<form><label>${this.t("note")}<textarea name="text" rows="3" maxlength="300" required></textarea></label>${this.people().length ? `<h3>📱 ${this.t("tellWho")}</h3><div class="pails">${this.people().map(([id, name]) => `<label><input type="checkbox" name="to" value="${esc(id)}" ${vote ? "checked" : ""}>${esc(name)}</label>`).join("")}</div>
+      <div id="how" ${vote ? "" : "hidden"}><h3>💬 ${this.t("wantReply")}</h3><div class="pails">${["yes", "text", "own", "vote", "no"].map((x) => `<label><input type="radio" name="how" value="${x}" ${x === (vote ? "vote" : "yes") ? "checked" : ""}>${this.t(`h_${x}`)}</label>`).join("")}</div><div id="own" hidden>${this.field("choices", "", 'maxlength="95"')}</div><div id="options" ${vote ? "" : "hidden"}><label>${this.t("voteOptions")}<textarea name="options" rows="4" maxlength="260" placeholder="${this.t("voteOptionsEx")}"></textarea></label><small>${this.t("voteHint")}</small></div><small id="nophone"></small></div>` : ""}${this.field("noteUntil", "", `type="date" min="${esc(this.data.today)}"`)}<small>${this.t("noteHint")}</small><h3>${this.t("paperColor")}</h3><div class="pails papers">${["", "yellow", "pink", "blue", "green", "orange", "white"].map((c) => `<label class="p-${c || "auto"}"><input type="radio" name="color" value="${c}" ${c ? "" : "checked"} aria-label="${this.t(`c_${c || "auto"}`)}">${c ? "" : this.t("c_auto")}</label>`).join("")}</div>
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button><button class="btn" type="button" data-act="close">${this.t("cancel")}</button></div></form>`);
     const form = this.dialog.querySelector("form");
     form.addEventListener("input", () => {
@@ -1073,13 +1079,14 @@ class PostMatePanel extends Base {
       const to = data.getAll("to");
       form.querySelector("#how").hidden = !to.length;
       form.querySelector("#own").hidden = data.get("how") !== "own";
+      form.querySelector("#options").hidden = data.get("how") !== "vote";
       const without = to.filter((x) => !this.data.own_phones[x]).map((x) => this.who(x));
       form.querySelector("#nophone").textContent = without.length ? say(this.lang, "noOwnPhone", { who: without.join(", ") }) : "";
     });
     this.onSave = async (data) => {
       const how = data.get("how");
-      const choices = how === "yes" ? [say(this.lang, "yes"), say(this.lang, "no")] : how === "own" ? String(data.get("choices")).split(",").map((x) => x.trim()).filter(Boolean) : [];
-      const more = { to: data.getAll("to"), ask: how !== "no", choices };
+      const choices = how === "yes" ? [say(this.lang, "yes"), say(this.lang, "no")] : how === "own" || how === "vote" ? String(data.get(how === "own" ? "choices" : "options")).split(how === "own" ? "," : "\n").map((x) => x.trim()).filter(Boolean) : [];
+      const more = { to: data.getAll("to"), ask: how !== "no", choices, vote: how === "vote" && data.getAll("to").length > 0 };
       if (await this.do("note", { ...more, text: data.get("text"), until: data.get("noteUntil"), color: data.get("color") })) this.dialog.close();
     };
   }
@@ -1109,6 +1116,7 @@ class PostMatePanel extends Base {
     else if (act === "edit-parcel") this.parcelForm(parcel());
     else if (act === "got") this.got(parcel()).then((ok) => ok && this.dialog.close());
     else if (act === "new-note") this.noteForm();
+    else if (act === "new-vote") this.noteForm(true);
     else if (act === "remove_note" && this.armed(el)) this.do(act, { id });
     else if (act === "remove_parcel" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.dialog.close());
     else if (act === "trash") this.trash(el);

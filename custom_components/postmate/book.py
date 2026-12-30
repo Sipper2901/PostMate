@@ -21,7 +21,9 @@ from .lists import Lists
 from .machines import MAX_MACHINES, Machines
 from .pills import Pills
 from .school import School
+from .sitter import Sitter
 from .sources import STATUSES
+from .votes import MAX_VOTES, MIN_VOTES, Votes
 from .waste import TOWNS
 
 MAX_PARCELS, MAX_NOTES, MAX_CALENDARS = 200, 50, 40
@@ -105,7 +107,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines, School, Pills, Cases, Lists):
+class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -117,6 +119,8 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             for name, empty in (("by", ""), ("to", []), ("ask", False), ("choices", [])):
                 note.setdefault(name, deepcopy(empty))
             note.setdefault("replies", {})
+            for name, empty in (("vote", False), ("closed", ""), ("told", False)):
+                note.setdefault(name, empty)
         for task in self.tasks.values():
             task.setdefault("stars", 0)
             task.setdefault("xp", 10)
@@ -154,6 +158,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
         self.open_pills(data)
         self.open_cases(data)
         self.open_lists(data)
+        self.open_sitter(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -173,6 +178,8 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             "pills": self.pills,
             "cases": self.cases,
             "lists": self.lists,
+            "sitter": self.sitter,
+            "sitter_link": self.sitter_link,
             "away": self.away,
             "settings": self.settings,
         }
@@ -337,7 +344,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
     # --- noter og affald -------------------------------------------------------------------
 
     def add_note(self, raw: Any, by: str = "") -> str:
-        """Et opslag: {text, until, color, to, ask, choices}. Dem i "to" kan svare."""
+        """Et opslag: {text, until, color, to, ask, choices, vote}. Dem i "to" kan svare."""
         raw = raw if isinstance(raw, Mapping) else {"text": raw}
         words = _text(raw.get("text"), 300)
         if not words:
@@ -346,6 +353,11 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             raise BookError("full")
         to, choices = _people(raw.get("to") or []), raw.get("choices") or []
         found = [c for x in (choices if isinstance(choices, list) else []) if (c := _text(x, 30))]
+        found, vote = list(dict.fromkeys(found)), bool(raw.get("vote"))
+        if vote and not to:
+            raise BookError("person")
+        if vote and not MIN_VOTES <= len(found) <= MAX_VOTES:
+            raise BookError("choices")
         key = new_id()
         self.notes[key] = {
             "text": words,
@@ -353,9 +365,12 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             "color": raw.get("color") if raw.get("color") in PAPERS else "",
             "by": _who(by),
             "to": to,
-            "ask": bool(to) and bool(raw.get("ask", True)),
-            "choices": list(dict.fromkeys(found))[:3],
+            "ask": bool(to) and (vote or bool(raw.get("ask", True))),
+            "choices": found if vote else found[:3],
             "replies": {},
+            "vote": vote,
+            "closed": "",  # den dag, afstemningen sluttede
+            "told": False,
         }
         return key
 
@@ -368,6 +383,10 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             raise BookError("note")
         if person not in note.get("to", []):
             raise BookError("person")
+        if note["vote"] and note["closed"]:
+            raise BookError("closed")
+        if note["vote"] and said not in note["choices"]:
+            raise BookError("choice")
         note["replies"][person] = said
         return note
 
@@ -749,6 +768,8 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
                 book.notes[key] = book.notes.pop(book.add_note(note, note.get("by") or ""))
                 for who, said in (note.get("replies") or {}).items():
                     book.answer(key, who, said)
+                book.notes[key]["closed"] = _day(note["closed"]) or ""
+                book.notes[key]["told"] = bool(note["told"])
             for key, task in raw.tasks.items():
                 if not ROW_ID.match(key):
                     raise BookError("backup")
@@ -773,6 +794,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
             book.restore_pills(raw)
             book.restore_cases(raw)
             book.restore_lists(raw)
+            book.restore_sitter(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -800,6 +822,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
         self.add_pills(other)
         self.add_cases(other)
         self.add_lists(other)
+        self.add_sitter(other)
         self.returns = {**self.returns, **_new(self.returns, other.returns, MAX_RETURNS)}
         born = {(b["name"].casefold(), b["day"]) for b in self.birthdays.values()}
         more = {

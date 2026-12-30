@@ -98,6 +98,14 @@ def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
     elif what == 7:
         note = book.add_note({"text": "x" * 299 + " y", "to": [BO], "choices": ["Ja"]}, ANNA)
         book.answer(note, BO, "Ja")
+        vote = {"text": "Lørdag?", "to": PEOPLE, "choices": ["Bio", "Zoo"], "vote": True}
+        vote = book.add_note({**vote, "until": rnd.choice([None, str(today)])}, ANNA)
+        for who in PEOPLE:
+            book.answer(vote, who, rnd.choice(["Bio", "Zoo"]))
+        if rnd.random() < 0.5:
+            book.end_vote(vote, today)
+        rows = [{"name": LONG, "number": "112"}]
+        book.save_sitter({"numbers": rows, "kids": [{"name": "Eva", "bed": "19:00"}], "jobs": LONG})
     elif what == 8:
         book.can_return({"id": str(rnd.random()), "name": LONG, "from": "Shop"}, today)
         book.save_birthday({"name": LONG, "day": "2000-02-29"})

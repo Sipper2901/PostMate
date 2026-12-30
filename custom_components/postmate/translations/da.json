@@ -180,7 +180,11 @@
         },
         "choices": {
           "name": "Svarknapper",
-          "description": "Op til tre, fx Ja og Nej. De kan altid skrive selv."
+          "description": "Op til tre, fx Ja og Nej. De kan altid skrive selv. I en afstemning kan der være to til otte."
+        },
+        "vote": {
+          "name": "Afstemning",
+          "description": "Tæl stemmerne, og sig, hvad det blev til, når alle har stemt, eller den sidste dag er gået."
         }
       }
     },

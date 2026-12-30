@@ -29,7 +29,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.util.location import distance
 
-from . import carriers, copies, hub, machines, mates, post, problems, sources, waste
+from . import carriers, copies, hub, machines, mates, post, problems, sitter, sources, waste
 from .book import MAX_TASKS, Book, BookError, barcode
 from .const import (
     ANSWER,
@@ -59,6 +59,7 @@ from .pills import LOW
 from .speak import Speak, listed
 from .trophies import TROPHIES
 from .undo import Undo
+from .votes import leaders
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
@@ -67,6 +68,7 @@ PILL_LATE = timedelta(hours=2)  # derefter er det for sent at minde om den
 CASE_HOUR = 18  # aftenen før turen, og når der spørges til en huskeliste
 LIST_SOON = (timedelta(hours=1), timedelta(0))  # så længe før et klokkeslæt på en huskeliste
 GAP = 2  # sekunder mellem to opslag, så fragtfirmaerne ikke bliver spurgt for hurtigt
+VOTE_HOUR = 8  # her siges resultatet af det, der sluttede i nat
 URGE_HOUR = 15  # så kan man nå pakkeshoppen på vej hjem
 REGRET = timedelta(minutes=10)  # så længe kan et barn selv fjerne krydset ved en opgave
 MAX_PHOTOS, LOOSE = 300, 3600  # sekunder, før et billede, ingen bruger, bliver slettet
@@ -118,6 +120,12 @@ SAY = {
     "ask_for": ("Til {who}: {title}", "For {who}: {title}"),
     "reply": ("Skriv et svar", "Write a reply"),
     "send": ("Send", "Send"),
+    "vote_title": ("🗳️ {text}", "🗳️ {text}"),
+    "vote_text": ("Stem på: {what}", "Vote for: {what}"),
+    "vote_won": ("Det blev {what} med {n} stemmer.", "The result is {what} with {n} votes."),
+    "vote_won1": ("Det blev {what} med 1 stemme.", "The result is {what} with 1 vote."),
+    "vote_tie": ("Det står lige mellem {what}.", "It is a tie between {what}."),
+    "vote_none": ("Ingen stemte.", "Nobody voted."),
     "replied": ("{who} svarer: {said}", "{who} replies: {said}"),
     "did": ("Lavet", "Done"),
     "dinner_you": ("Du laver aftensmad {day}", "You're making dinner {day}"),
@@ -1183,6 +1191,7 @@ class PostMate:
         ]
         return {
             "today": self.today.isoformat(),
+            "zone": str(self.zone),
             "mates": mates.apps(self.hass, DOMAIN),
             "overview": self.overview(),
             "can_guests": mates.has(self.hass, "menumate", "guests"),
@@ -1318,11 +1327,14 @@ class PostMate:
             # Uden for minuttets gang, så beskeder ikke venter på et fragtfirma
             self.entry.async_create_background_task(self.hass, self.follow(), "postmate follow")
         if local.hour == 0 and local.minute == 0:
+            self.book.end_votes(self.today)  # før det, der er forbi, bliver ryddet væk
             self.book.tidy(self.today)
             await self.changed()
             await self.hass.async_add_executor_job(self._sweep)
         if local.minute == 0:
             settings = self.book.settings
+            if local.hour == VOTE_HOUR and self.book.untold():
+                await self.tell_votes()
             if local.hour == URGE_HOUR:
                 await self.urge()
                 await self.remind_returns()
@@ -2115,9 +2127,22 @@ class PostMate:
             **data,
             "adult": adult,
             "pills": self.book.show_pills(who, self.local),
+            "sitter": {} if kid else self.book.sitter,
+            "sitter_link": {} if kid else self._sitter_link(),
             "shop": [x for x in data["shop"] if x["shelf"] not in hide],
             "bought": [quiet(r) for r in data["bought"] if not (kid and r["shelf"] in hide)],
             "star_rows": [quiet(r) for r in data["star_rows"]],
+        }
+
+    def _sitter_link(self) -> dict[str, Any]:
+        """Adresserne på barnepigesiden, så længe den er åben."""
+        if not self.book.sitter_open(self.now):
+            return {}
+        link = self.book.sitter_link
+        return {
+            "until": link["until"],
+            "links": sitter.links(self.hass, link["token"]),
+            "path": f"{sitter.URL}/{link['token']}",
         }
 
     @callback
@@ -2308,7 +2333,12 @@ class PostMate:
         if key not in self.book.notes:
             raise BookError("gone")
         note = self.book.notes[key]
+        if note["closed"]:
+            raise BookError("closed")
         by = note.get("by") or ""
+        text = note["text"]
+        if note["vote"]:
+            text += "\n" + self.say("vote_text", what=", ".join(note["choices"]))
         who = self.name(by)
         title = self.say("ask", who=who) if who and note.get("ask") else who or self.say("ask_all")
         for n, person in enumerate(note.get("to") or []):
@@ -2320,8 +2350,11 @@ class PostMate:
             if note["ask"]:
                 actions = [
                     {"action": f"{ANSWER}{key}:{n}:{i}", "title": choice}
-                    for i, choice in enumerate(note["choices"])
+                    for i, choice in enumerate(note["choices"][:3])
                 ]
+            if note["vote"] and len(note["choices"]) > 3:
+                actions = []  # der er ikke plads til dem alle, så beskeden åbner PostMate
+            elif note["ask"] and not note["vote"]:
                 actions.append(
                     {
                         "action": f"{ANSWER}{key}:{n}:-",
@@ -2331,10 +2364,16 @@ class PostMate:
                         "textInputPlaceholder": self.say("reply"),
                     }
                 )
-            self._later(head, note["text"], f"postmate-{key}-{n}", actions, phones, key, "note")
+            self._later(head, text, f"postmate-{key}-{n}", actions, phones, key, "note")
 
     async def answer(self, key: str, person: str, text: str) -> None:
         note = self.book.answer(key, person, text)
+        if note["vote"]:
+            if all(who in note["replies"] for who in note["to"]):
+                await self.end_vote(key)
+            else:
+                await self.changed()
+            return
         await self.changed()
         by = note["by"]
         if by and by != person:
@@ -2343,6 +2382,32 @@ class PostMate:
             self._later(
                 title, note["text"], f"postmate-{key}", None, self._own_phones([by]), key, "note"
             )
+
+    async def end_vote(self, key: str) -> None:
+        """Alle har stemt, eller den, der spurgte, vil have svaret nu."""
+        self.book.end_vote(key, self.today)
+        await self.tell_votes()
+
+    async def tell_votes(self) -> None:
+        """Sig, hvad det blev til, til alle, der kunne stemme."""
+        for key in self.book.untold():
+            note = self.book.notes[key]
+            note["told"] = True
+            won, most = leaders(note)
+            word = "vote_none" if not won else "vote_tie" if len(won) > 1 else "vote_won"
+            text = self.say(
+                word + "1" * (word == "vote_won" and most == 1), what=", ".join(won), n=most
+            )
+            title = self.say("vote_title", text=note["text"])
+            phones = [
+                p for who in {*note["to"], note["by"]} - {""} for p in self._phones_to(who, "")[1]
+            ]
+            for n in range(len(note["to"])):  # spørgsmålet skal ikke blive liggende
+                self.entry.async_create_background_task(
+                    self.hass, self._clear(f"{key}-{n}", phones), "postmate clear"
+                )
+            self._later(title, text, f"postmate-{key}", None, phones, key, "note")
+        await self.changed()
 
     async def _answered(self, action: str, text: Any) -> None:
         """Et tryk på en svarknap på telefonen: opslag, person og svar står i navnet."""
