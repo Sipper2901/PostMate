@@ -186,6 +186,11 @@ SAY = {
     "v_did": ("Godt gået. {text} er lavet.", "Well done. {text} is done."),
     "v_note": ("Det hænger på opslagstavlen.", "It's on the notice board."),
     "v_no_note": ("Der er ikke plads på opslagstavlen.", "There is no room on the notice board."),
+    "v_list": ("{text} står på huskelisten {name}.", "{text} is on the checklist {name}."),
+    "v_which": ("Hvilken huskeliste? Der er {names}.", "Which checklist? There is {names}."),
+    "v_no_list": ("Den huskeliste kan jeg ikke finde.", "I can't find that checklist."),
+    "v_full": ("Der er ikke plads på huskelisten.", "There is no room on the checklist."),
+    "list_own": ("Husk", "Remember"),
     "v_star": (
         "{who} har 1 point{money} og er på niveau {level}.",
         "{who} has 1 point{money} and is at level {level}.",
@@ -300,6 +305,12 @@ SENTENCES = {
     "note": [
         "(skriv|sæt) {text} på (opslagstavlen|tavlen)",
         "(put|write) {text} on the (notice board|board)",
+    ],
+    "list": [
+        "(skriv|sæt|tilføj) {text} på huskelisten [(til|om|for)] {name}",
+        "(skriv|sæt|tilføj) {text} på huskelisten",
+        "(put|add|write) {text} (on|to) the checklist (for|about) {name}",
+        "(put|add|write) {text} (on|to) the checklist",
     ],
     "bag": [
         "hvad skal {who} have med [i skole] [i dag]",
@@ -631,6 +642,11 @@ class PostMate:
             for r in self.book.lists.values()
             if r["day"] and not r["done"]
         ]
+        rows += [
+            {"icon": "🧳", "text": c["name"], "day": c["day"]}
+            for c in self.book.cases.values()
+            if c["day"] >= self.today.isoformat()
+        ]
         for row in self.book.next_birthdays(self.today):
             key = "birthday_age" if row["age"] else "birthday"
             text = self.say(key + "_week", name=row["name"], age=row["age"])
@@ -793,6 +809,8 @@ class PostMate:
             except BookError:
                 return self.say("v_no_note")
             return self.say("v_note")
+        if what == "list":
+            return await self._say_list(slots.get("text", ""), slots.get("name", ""))
         if what in ("bag", "bag_next"):
             day = self.bag_day if what == "bag" else self.today + timedelta(days=1)
             pupils = dict.fromkeys(row["who"] for row in self.book.lessons.values())
@@ -818,6 +836,28 @@ class PostMate:
                 at = level(self.book.measure(kid, self.today)["xp"])
                 return self.say(key, who=self.name(kid), n=stars, money=money, level=at)
         return self.say("v_no_kid")
+
+    async def _say_list(self, text: str, wanted: str) -> str:
+        """Et punkt på en huskeliste med stemmen. Er der flere, skal man sige, hvilken."""
+        rows = {k: r["name"] for k, r in self.book.lists.items() if not r["done"]}
+        want = wanted.casefold()
+        hits = [k for k, name in rows.items() if want == name.casefold()]
+        hits = hits or [k for k, name in rows.items() if want in name.casefold()]
+        if wanted and not hits:
+            return self.say("v_no_list")
+        if len(hits) > 1:
+            names = listed([rows[k] for k in hits[:8]], self.danish)
+            return self.say("v_which", names=names)
+        said = text[:1].upper() + text[1:]
+        try:
+            if hits:
+                self.book.add_points(key := hits[0], said)
+            else:
+                key = self.book.save_list({"name": self.say("list_own"), "text": said}, "")
+        except BookError:
+            return self.say("v_full")
+        await self.changed()
+        return self.say("v_list", text=said, name=self.book.lists[key]["name"])
 
     def overview(self) -> list[dict[str, Any]]:
         """Det, de andre apps har til i dag, med det vigtigste først."""
@@ -1615,13 +1655,15 @@ class PostMate:
             self._later(title, text, f"postmate-list-{key}", None, phones, key, "list")
         return key
 
-    async def solve_list(self, key: str, on: bool) -> None:
-        self.book.solve_list(key, on, self.today)
+    async def solve_list(self, key: str, on: bool) -> str:
+        """Svarer med dagen, den kommer igen, hvis den gentager sig."""
+        day = self.book.solve_list(key, on, self.today)
         phones = self._list_phones(key)
         await self.changed()
         if on:
             work = self._clear(f"list-{key}", phones)
             self.entry.async_create_background_task(self.hass, work, "postmate clear")
+        return day
 
     def _bag_phones(self, who: str) -> list[str]:
         """Et barns taske er også for de voksne."""
@@ -2473,7 +2515,10 @@ class PostMate:
                 # må se, hvad det er
                 await self.take_pill(key, dose, True, row.get("who", ""))
             elif action.startswith(SOLVED):
-                await self.solve_list(action.removeprefix(SOLVED), True)
+                key = action.removeprefix(SOLVED)
+                # To tryk på samme besked må ikke springe en gang over
+                if self.book.one_list(key)["last"] != self.today.isoformat():
+                    await self.solve_list(key, True)
             elif action.startswith(KEEP):
                 self.book.keep(action.removeprefix(KEEP))
                 await self.changed()

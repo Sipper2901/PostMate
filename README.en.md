@@ -19,7 +19,7 @@
 - 🎒 **School timetable.** Enter who has what on which days, and what goes in the bag. A message comes the evening before, such as *PE: gym clothes*, and one tap on *Packed* tells everyone it's ready. Lessons can have odd and even weeks, and the timetable pauses during holidays. You can also ask Assist: *What does Anna need to bring tomorrow?*
 - 💊 **Medicine reminders.** Enter who takes what and when. You get a message with a *Taken* button, and again after half an hour. It also tells you when there is a week or less left. You choose whether everyone at home can see it. It's only a memory aid, so don't rely on it alone.
 - 🧳 **Packing lists.** Choose weekend, sun, skiing or camping and who is coming, and most of it is filled in. Everyone ticks off the same list, and the evening before you're told what's missing.
-- 🗒️ **Checklists.** Write what you need to remember as a list and choose when it must be ready. PostMate asks *Have you remembered …?* beforehand with whatever is missing: the day before or up to a week before, and again on the day. Items you tick off are crossed out but stay on the list. Press *Done* and the list moves down under *Done*, where it stays until you delete it.
+- 🗒️ **Checklists.** Write what you need to remember as a list and choose when it must be ready. PostMate asks *Have you remembered …?* beforehand with whatever is missing: the day before or up to a week before, and again on the day. Items you tick off are crossed out but stay on the list. Press *Done* and the list moves down under *Done*, where it stays until you delete it. A list can also come back every day, week or month.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
 - 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
 - 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.
@@ -35,7 +35,7 @@
 - ⏰ **No parcels sent back.** Get a message two days before and on the last day a parcel can be collected. If nobody knows the deadline, the message comes after five days.
 - 📍 **Near the parcel shop.** Choose a zone, and you are told about the parcel when you pass by.
 - ⭐ **Stars and pocket money.** Give a task stars. Children collect them, and an adult can approve first and pay them out. You decide what a star is worth.
-- 🎙️ **Talk to Assist:** *Which bin goes out?*, *Are there any parcels today?* or *Put buy milk on the notice board*.
+- 🎙️ **Talk to Assist:** *Which bin goes out?*, *Are there any parcels today?*, *Put buy milk on the notice board* or *Add present to the checklist*.
 - 📧 **Find parcels in e-mails.** One e-mail account per person, and parcels appear by themselves, whatever the carrier.
 - 👥 **Several people.** Each parcel has a name, and only the person it is for is told.
 - 📋 **Paste the message from the carrier**, and PostMate finds the carrier, number, place and code.

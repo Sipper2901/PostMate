@@ -2,7 +2,7 @@
 
 import pytest
 from homeassistant.core import Context
-from pytest_homeassistant_custom_component.common import MockUser
+from pytest_homeassistant_custom_component.common import MockUser, async_capture_events
 from test_game import KID, TODAY
 from test_integration import ask, entry  # noqa: F401
 from test_rights import thing
@@ -126,8 +126,7 @@ async def test_hvad_hver_kan_se(hass, entry, phones, hass_ws_client) -> None:  #
     mate.book.set_settings({"players": [ANNA, BO, KID], "kids": [KID]})
     mate.book.give(BO, 1000, 0, "", ANNA, TODAY)
     hot, sweet = find(mate.book, "A blindfold"), find(mate.book, "A foot massage")
-    events = []
-    hass.bus.async_listen("postmate_bought", events.append)
+    events = async_capture_events(hass, "postmate_bought")
     for key in (hot, sweet):
         await mate.buy(key, BO, BO, [ANNA])
     await hass.async_block_till_done(wait_background_tasks=True)

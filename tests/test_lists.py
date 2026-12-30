@@ -86,6 +86,59 @@ def test_en_liste() -> None:
             work()
 
 
+def test_en_der_gentager_sig() -> None:
+    book, day = Book(), TODAY + timedelta(days=2)
+    raw = {"name": "Fredag", "day": day.isoformat(), "every": "week", "text": "Skrald\nVask"}
+    key = book.save_list(raw, ANNA)
+    book.tick_point(key, book.lists[key]["things"][0]["id"], True)
+    # Løst før tid: den hopper til gangen efter, og denne gang ligger under Løst med sine krydser
+    week = timedelta(days=7)
+    assert book.solve_list(key, True, TODAY) == (day + week).isoformat()
+    (old,) = [r for r in book.lists.values() if r["done"]]
+    assert [t["done"] for t in old["things"]] == [True, False] and old["day"] == day.isoformat()
+    assert not old["every"] and not any(t["done"] for t in book.lists[key]["things"])
+    # Er den glemt i tre uger, kommer den ikke igen for hver af dem, og kun den seneste er der
+    assert book.solve_list(key, True, day + 4 * week) == (day + 5 * week).isoformat()
+    assert [r["day"] for r in book.lists.values() if r["done"]] == [(day + week).isoformat()]
+    copy = Book.restore(json.loads(json.dumps(book.dump())), TODAY)
+    assert copy.lists == book.lists
+    # Den 31. bliver ved med at være den sidste i måneden
+    key = book.save_list({"name": "Måned", "day": "2027-01-31", "every": "month"}, "")
+    assert book.solve_list(key, True, TODAY) == "2027-02-28"
+    assert book.solve_list(key, True, TODAY) == "2027-03-31"
+    with pytest.raises(BookError, match="list_day"):
+        book.save_list({"name": "x", "every": "week"}, "")
+    # Fra før, de kunne gentages
+    raw = book.dump()
+    for row in raw["lists"].values():
+        for name in ("every", "start", "last", "of"):
+            del row[name]
+    assert Book.restore(raw, TODAY).lists
+
+
+async def test_tal_om_listen(hass, entry) -> None:  # noqa: F811
+    mate = entry.runtime_data
+    hass.config.language = "da"
+    assert "Husk" in await mate.spoken("list", {"text": "gave"})
+    (key,) = mate.book.lists
+    assert [t["text"] for t in mate.book.lists[key]["things"]] == ["Gave"]
+    mate.book.save_list({"name": "Fødselsdag"}, "")
+    assert "Husk og Fødselsdag" in await mate.spoken("list", {"text": "kage"})
+    assert "Fødselsdag" in await mate.spoken("list", {"text": "kage", "name": "fødsel"})
+    assert "ikke finde" in await mate.spoken("list", {"text": "kage", "name": "ferie"})
+    mate.book.save_case({"name": "Skagen", "day": mate.today.isoformat()})
+    assert "Skagen" in {r["text"] for r in mate.week()}
+
+
+async def test_to_tryk_springer_ikke_en_gang_over(hass, entry) -> None:  # noqa: F811
+    mate = entry.runtime_data
+    raw = {"name": "Fest", "day": mate.today.isoformat(), "every": "day"}
+    key = mate.book.save_list(raw, "")
+    await press(hass, SOLVED + key)
+    await press(hass, SOLVED + key)
+    assert mate.book.lists[key]["day"] == (mate.today + timedelta(days=1)).isoformat()
+
+
 async def test_beskeder(hass, entry, phones, freezer, hass_ws_client) -> None:  # noqa: F811
     mate, ws = entry.runtime_data, await hass_ws_client(hass)
     anna, bo = phones.values()

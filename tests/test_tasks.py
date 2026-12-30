@@ -7,8 +7,9 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 from test_integration import ask, entry  # noqa: F401
 
-from custom_components.postmate.book import Book, BookError, _after
+from custom_components.postmate.book import Book, BookError
 from custom_components.postmate.const import DOMAIN, TASK_DONE
+from custom_components.postmate.fields import after
 
 TODAY = date(2026, 12, 28)
 ANNA, BO = "person.anna", "person.bo"
@@ -63,7 +64,7 @@ def test_igen_og_paa_skift() -> None:
     ],
 )
 def test_naeste_gang(start, every, last, want) -> None:
-    got = _after(date.fromisoformat(start), every, date.fromisoformat(last))
+    got = after(date.fromisoformat(start), every, date.fromisoformat(last))
     assert got.isoformat() == want
 
 
