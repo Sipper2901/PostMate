@@ -18,6 +18,7 @@ from .fields import text as _text
 from .fields import whole as _whole
 from .game import MAX_POINTS, MAX_XP, Game
 from .machines import MAX_MACHINES, Machines
+from .school import School
 from .sources import STATUSES
 from .waste import TOWNS
 
@@ -53,11 +54,13 @@ SETTINGS: dict[str, Any] = {
     "std_points": 10, "std_xp": 10,
     "goal_xp": 0, "goal_text": "",  # ugens fælles mål, og hvad I får for det
     "dare_points": 20,  # point og XP for ugens udfordring. 0: ingen udfordring
+    "team_points": 30,  # til hver, når alle klarer familiens udfordring sammen. 0: ingen
     # Dem, der er administratorer i PostMate. Tom: alle, der er det i Home Assistant. admin_points:
     # kun de bestemmer også point, priser og bonus
     "admins": [], "admin_points": True,
     "returns": True,  # husk fristen for at sende noget retur
     "birthday_days": 14,  # så længe før en fødselsdag kommer der besked
+    "school_hour": 19, "school_off": "",  # beskeden om skoletasken, og ferie til og med den dag
 }  # fmt: skip
 TELL = ("at_pickup_point", "out_for_delivery", "delivered", "problem", "returning")
 
@@ -109,7 +112,7 @@ def _birthday(born: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-class Book(Game, Machines):
+class Book(Game, Machines, School):
     """Al data som almindelige ordbøger, så den kan gemmes direkte."""
 
     def __init__(self, data: Mapping[str, Any] | None = None) -> None:
@@ -150,8 +153,11 @@ class Book(Game, Machines):
             self.settings.update(players=list(chosen["kids"]), std_points=0)
         if chosen.get("star_value") and "dare_points" not in chosen:
             self.settings["dare_points"] = 0  # point er penge her, så vælg det selv
+        if chosen.get("star_value") and "team_points" not in chosen:
+            self.settings["team_points"] = 0
         self.open_game(data)
         self.open_machines(data)
+        self.open_school(data)
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -167,6 +173,7 @@ class Book(Game, Machines):
             "birthdays": self.birthdays,
             **self.dump_game(),
             "machines": self.machines,
+            **self.dump_school(),
             "away": self.away,
             "settings": self.settings,
         }
@@ -638,6 +645,7 @@ class Book(Game, Machines):
         old = (today - timedelta(days=14)).isoformat()
         self.placed = {k: day for k, day in self.placed.items() if day >= old}
         self.parcels = {k: p for k, p in self.parcels.items() if not p["done"] or p["done"] >= old}
+        self.packed = {who: day for who, day in self.packed.items() if day >= now}
         late = (today - timedelta(days=30)).isoformat()  # så den samme pakke ikke kommer igen
         self.returns = {k: r for k, r in self.returns.items() if r["last"] >= late}
         month = (today - timedelta(days=30)).isoformat()
@@ -665,7 +673,7 @@ class Book(Game, Machines):
             ]
         if "weather" in raw:
             new["weather"] = _text(raw["weather"], 255)
-        for name in ("waste_hour", "morning", "task_hour"):
+        for name in ("waste_hour", "morning", "task_hour", "school_hour"):
             if name in raw:
                 new[name] = _whole(raw[name], 0, 23)
         if "days" in raw:
@@ -703,10 +711,12 @@ class Book(Game, Machines):
             new["admins"] = _people(raw["admins"] or [])
         new["admins"] = [w for w in new["admins"] if w not in new["kids"]]
         for name, top in (("std_points", MAX_POINTS), ("std_xp", MAX_XP), ("goal_xp", 100_000),
-                          ("dare_points", MAX_POINTS),
+                          ("dare_points", MAX_POINTS), ("team_points", MAX_POINTS),
                           ("birthday_days", 60)):  # fmt: skip
             if name in raw:
                 new[name] = _whole(raw[name], 0, top) or 0
+        if "school_off" in raw:
+            new["school_off"] = _day(raw["school_off"]) or ""
         if "goal_text" in raw:
             new["goal_text"] = _text(raw["goal_text"], 120)
         if "shops" in raw:
@@ -758,6 +768,7 @@ class Book(Game, Machines):
                 book.birthdays[key] = book.birthdays.pop(book.save_birthday(row))
             book.restore_game(raw)
             book.restore_machines(raw)
+            book.restore_school(raw)
             book.set_settings(raw.settings)
         except (AttributeError, KeyError, TypeError, ValueError) as err:
             raise BookError("backup") from err
@@ -779,7 +790,9 @@ class Book(Game, Machines):
         if not self.stars and not self.tally:
             self.stars, self.tally = deepcopy(other.stars), deepcopy(other.tally)
             self.won, self.pots = deepcopy(other.won), deepcopy(other.pots)
+            self.dared, self.teamed = deepcopy(other.dared), deepcopy(other.teamed)
         self.add_goods(other)
+        self.add_lessons(other)
         self.returns = {**other.returns, **self.returns}
         self.birthdays = {**other.birthdays, **self.birthdays}
         machines = {**other.machines, **self.machines}

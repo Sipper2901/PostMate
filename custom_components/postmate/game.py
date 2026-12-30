@@ -22,7 +22,7 @@ from typing import Any
 from .fields import NOW, BookError, day, moment, new_id, people, person, text, whole
 from .goods import EFFECTS, GOODS, POWERS, PRIVATE, SHELVES, STANDARD
 from .together import MAX_PACKS, MAX_WISHES, Together
-from .trophies import DARES, DATES, DAYS, KINDS, TROPHIES, chores, dare_text, when
+from .trophies import DARES, DATES, DAYS, KINDS, TEAM, TROPHIES, chores, dare_text, when
 
 MAX_STARS = 400  # linjer på kontoen. De ældste bliver lagt sammen, så intet går tabt
 MAX_ITEMS, MAX_POINTS, MAX_XP, MAX_PRICE = 1500, 1000, 500, 100_000
@@ -85,6 +85,8 @@ class Game(Together):
         # Ugens udfordring: {person: {"week", "row" (bonussen på kontoen), "dare" (hvilken)}}
         self.dared: dict[str, dict[str, Any]] = data.get("dared") or {}
         self.dare_skip: int = data.get("dare_skip") or 0  # så mange er sprunget over
+        # Familiens udfordring, der er klaret: {mandagen: {"dare", "people", "rows" (bonusserne)}}
+        self.teamed: dict[str, dict[str, Any]] = data.get("teamed") or {}
         # De standardvarer, der har været på hylderne. Er en af dem der ikke mere, er den slettet
         self.stocked: list[str] | None = data.get("stocked")
         for item in (self.shop or {}).values():
@@ -114,7 +116,7 @@ class Game(Together):
     def dump_game(self) -> dict[str, Any]:
         return {"stars": self.stars, "shop": self.shop, "stocked": self.stocked,
                 "won": self.won, "tally": self.tally,
-                "dared": self.dared, "dare_skip": self.dare_skip,
+                "dared": self.dared, "dare_skip": self.dare_skip, "teamed": self.teamed,
                 "goal_met": self.goal_met, "boost": self.boost,
                 **self.dump_together()}  # fmt: skip
 
@@ -216,9 +218,13 @@ class Game(Together):
 
     # --- ugens udfordring ------------------------------------------------------------------
 
-    def _dare(self, today: date) -> int:
+    @staticmethod
+    def _monday(today: date) -> str:
+        return (today - timedelta(days=today.weekday())).isoformat()
+
+    def _dare(self, today: date, among: list[tuple[str, int]] | None = None) -> int:
         """Nummeret på ugens udfordring. Den er den samme for alle."""
-        return (today.toordinal() - today.weekday() + 7 * self.dare_skip) // 7 % len(DARES)
+        return (today.toordinal() - today.weekday() + 7 * self.dare_skip) // 7 % len(among or DARES)
 
     def dare(self, today: date) -> dict[str, Any] | None:
         """Ugens udfordring til skærmen, eller None, når de er slået fra."""
@@ -278,10 +284,68 @@ class Game(Together):
         # Er linjen lagt sammen med andre, kan den ikke tages tilbage, og så er den klaret
         if row := next((r for r in self.stars if r["id"] == won["row"]), None):
             del self.dared[who]
-            self.stars.remove(row)
-            self._lose(row)
-            tally = self._tally(who)
-            tally["bonus"] = max(0, tally["bonus"] - 1)
+            self._bonus_back(row)
+
+    def _bonus_back(self, row: dict[str, Any]) -> None:
+        self.stars.remove(row)
+        self._lose(row)
+        tally = self._tally(row["who"])
+        tally["bonus"] = max(0, tally["bonus"] - 1)
+
+    # --- familiens udfordring --------------------------------------------------------------
+
+    def _team_have(self, metric: str, people: list[str], today: date) -> dict[str, int]:
+        return {who: self._dare_have(who, metric, today) for who in people}
+
+    @staticmethod
+    def _team_done(have: Mapping[str, int], count: int) -> bool:
+        """Nok i alt, og alle har hjulpet med mindst én."""
+        return len(have) > 1 and min(have.values()) > 0 and sum(have.values()) >= count * len(have)
+
+    def team(self, today: date) -> dict[str, Any] | None:
+        """Familiens udfordring til skærmen. Man skal være mindst to."""
+        points, people = self.settings["team_points"], self.settings["players"]
+        won = self.teamed.get(self._monday(today))
+        if won:  # den er klaret, også når den er byttet, eller der er kommet en ny med siden
+            at, people = won["dare"], won["people"]
+        else:
+            at = self._dare(today, TEAM)
+        if not points or len(people) < 2:
+            return None
+        metric, count = TEAM[at]
+        return {
+            "text": dare_text(metric, count * len(people)), "n": count * len(people),
+            "points": points, "won": bool(won), "who": self._team_have(metric, people, today),
+        }  # fmt: skip
+
+    def team_won(self, today: date) -> dict[str, int]:
+        """Giv alle bonussen, når de lige har klaret det sammen. Svarer med pointene."""
+        points, people = self.settings["team_points"], self.settings["players"]
+        monday, at = self._monday(today), self._dare(today, TEAM)
+        metric, count = TEAM[at]
+        if not points or monday in self.teamed:
+            return {}
+        if not self._team_done(self._team_have(metric, people, today), count):
+            return {}
+        rows = [self._row(w, points, min(points, MAX_XP), "🤝", today) for w in people]
+        for row in rows:
+            self._earn(row)
+        won = {"dare": at, "people": list(people), "rows": [r["id"] for r in rows]}
+        self.teamed = {monday: won}  # kun den nyeste uge
+        return dict.fromkeys(people, points)
+
+    def _team_lost(self, when: date) -> None:
+        """En opgave var alligevel ikke lavet. Mangler den i det fælles, går bonusserne tilbage."""
+        if not (won := self.teamed.get(self._monday(when))):
+            return
+        metric, count = TEAM[won["dare"]]
+        if self._team_done(self._team_have(metric, won["people"], when), count):
+            return
+        rows = [r for r in self.stars if r["id"] in won["rows"]]
+        if len(rows) == len(won["rows"]):  # ellers er de lagt sammen med andre linjer
+            del self.teamed[self._monday(when)]
+            for row in rows:
+                self._bonus_back(row)
 
     def next_dare(self, by: str) -> None:
         """Den passer ikke til os. Tag den næste."""
@@ -362,6 +426,7 @@ class Game(Together):
             if not row["wait"]:
                 self._lose(row)
                 self._dare_lost(row["who"], date.fromisoformat(row["day"]))
+                self._team_lost(date.fromisoformat(row["day"]))
 
     def _fold(self) -> None:
         """Læg de ældste linjer sammen til én for hver person."""
@@ -702,6 +767,11 @@ class Game(Together):
             week, at = day(won["week"]), whole(won["dare"], 0, len(DARES) - 1)
             if person(who) and week and at is not None:
                 self.dared[who] = {"week": week, "row": text(won["row"], 12), "dare": at}
+        for monday, won in raw.teamed.items():
+            week, at = day(monday), whole(won["dare"], 0, len(TEAM) - 1)
+            who, rows = people(won["people"]), [text(r, 12) for r in won["rows"][:20]]
+            if week and at is not None and len(who) > 1:
+                self.teamed[week] = {"dare": at, "people": who, "rows": rows}
         self.boost = {who: w for who, d in raw.boost.items() if person(who) and (w := day(d))}
         self.restore_together(raw)
         if raw.shop is not None:

@@ -59,6 +59,8 @@ async def together(page: Any, house: Any, base: str, me: str, shot: Any) -> None
     await page.goto(f"{base}/postmate?points", timeout=90000)
     await page.locator(".dare").first.wait_for(timeout=60000)
     await shot("udfordring", page)
+    await page.locator("h2", has_text="Familiens udfordring").scroll_into_view_if_needed()
+    await shot("familie", page)
     await page.locator("[data-act=proof]").first.click(timeout=60000)
     await page.locator("dialog[open] img.proof").wait_for()
     assert await page.locator("dialog[open] img.proof").evaluate("(x) => x.naturalWidth") == 1
@@ -135,6 +137,26 @@ async def run(page: Any, house: Any, base: str) -> None:
     await shot("vare")
     await page.locator("dialog[open] button.go").click()
     await page.locator(".good", has_text="33").first.wait_for()
+
+    # Skoleskemaet: skriv et fag ind til i morgen, og pak tasken
+    await page.goto(f"{base}/postmate", timeout=90000)
+    await page.locator("[data-act=lessons]").click(timeout=60000)
+    await page.locator("dialog[open] [data-act=lesson]").click()
+    await page.locator("dialog[open] [name=name]").fill("Idræt")
+    await page.locator("dialog[open] [name=bag]").fill("gymnastiktøj og håndklæde")
+    for box in await page.locator("dialog[open] [name=days]").all():
+        await box.check(force=True)
+    await shot("fag")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator("dialog[open] [data-act=lesson][data-id]").nth(6).wait_for()
+    await shot("skema")
+    await page.locator("dialog[open] .x").click()
+    await page.locator("[data-act=pack-bag]").first.click()
+    await page.locator("[data-act=pack-bag][aria-pressed=true]").first.wait_for()
+    await page.locator("[data-act=lessons]").scroll_into_view_if_needed()
+    await shot("skole")
+    await page.goto(f"{base}/postmate?points", timeout=90000)
+    await page.locator(".good").first.wait_for(timeout=60000)
 
     # Slet en standardvare, og hent den igen. 18+ er en hylde for sig
     await page.locator("[data-act=shop-shelf][data-id=adult]").click()
