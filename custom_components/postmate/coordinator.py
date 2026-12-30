@@ -2618,7 +2618,7 @@ class PostMate:
 
     async def save_backup(self) -> Path:
         """Til den samlede backup af alle Mate-apps."""
-        return await copies.save(self.hass, DOMAIN, BACKUP, self.book.dump())
+        return await copies.save(self.hass, DOMAIN, BACKUP, self.book.backup())
 
     async def _open_backup(self, path: Path) -> Book:
         data = await copies.load(self.hass, path, DOMAIN, BACKUP)

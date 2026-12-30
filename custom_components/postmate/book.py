@@ -341,6 +341,10 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
         self.settings["ready"] = True
         return out
 
+    def backup(self) -> dict[str, Any]:
+        """Det, der kommer i en fil. Linket til barnepigesiden er en nøgle og bliver hjemme."""
+        return {**self.dump(), "sitter_link": {}}
+
     # --- noter og affald -------------------------------------------------------------------
 
     def add_note(self, raw: Any, by: str = "") -> str:
@@ -355,7 +359,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter):
         found = [c for x in (choices if isinstance(choices, list) else []) if (c := _text(x, 30))]
         found, vote = list(dict.fromkeys(found)), bool(raw.get("vote"))
         if vote and not to:
-            raise BookError("person")
+            raise BookError("voters")
         if vote and not MIN_VOTES <= len(found) <= MAX_VOTES:
             raise BookError("choices")
         key = new_id()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from test_integration import ask, entry  # noqa: F401
@@ -27,9 +27,17 @@ PAGE = {
 }
 
 
+def test_linket_kommer_ikke_med_i_en_backup() -> None:
+    book = Book()
+    book.save_sitter(PAGE)
+    book.share_sitter(6, datetime(2026, 5, 1, tzinfo=UTC))
+    assert book.dump()["sitter_link"]["token"] and not book.backup()["sitter_link"]
+    assert Book.restore(book.backup(), TODAY).sitter == book.sitter
+
+
 def test_en_afstemning() -> None:
     book = Book()
-    for wrong, code in (({"to": []}, "person"), ({"choices": ["A", "A"]}, "choices"),
+    for wrong, code in (({"to": []}, "voters"), ({"choices": ["A", "A"]}, "choices"),
                         ({"choices": list("abcdefghi")}, "choices")):  # fmt: skip
         with pytest.raises(BookError, match=f"^{code}$"):
             book.add_note({**VOTE, **wrong}, ANNA)

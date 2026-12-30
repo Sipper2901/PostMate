@@ -648,7 +648,7 @@ class BackupView(HomeAssistantView):
             raise Unauthorized
         made = dt_util.now()
         head = {"app": "postmate", "version": BACKUP, "made": made.isoformat()}
-        text = json.dumps({**head, "data": mate.book.dump()}, ensure_ascii=False, indent=1)
+        text = json.dumps({**head, "data": mate.book.backup()}, ensure_ascii=False, indent=1)
         name = f"postmate-{made:%Y-%m-%d}.json"
         return web.Response(
             text=text,

@@ -1086,7 +1086,7 @@ class PostMatePanel extends Base {
     this.onSave = async (data) => {
       const how = data.get("how");
       const choices = how === "yes" ? [say(this.lang, "yes"), say(this.lang, "no")] : how === "own" || how === "vote" ? String(data.get(how === "own" ? "choices" : "options")).split(how === "own" ? "," : "\n").map((x) => x.trim()).filter(Boolean) : [];
-      const more = { to: data.getAll("to"), ask: how !== "no", choices, vote: how === "vote" && data.getAll("to").length > 0 };
+      const more = { to: data.getAll("to"), ask: how !== "no", choices, vote: how === "vote" && (vote || data.getAll("to").length > 0) };
       if (await this.do("note", { ...more, text: data.get("text"), until: data.get("noteUntil"), color: data.get("color") })) this.dialog.close();
     };
   }
