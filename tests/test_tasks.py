@@ -244,7 +244,11 @@ async def test_finder_selv_telefonen(hass, entry) -> None:  # noqa: F811
     async_mock_service(hass, "notify", "mobile_app_bos_iphone")
     assert mate.own_phones() == {BO: "mobile_app_bos_iphone"}
     mate.book.set_settings({"people": [{"id": BO, "phone": "mobile_app_ny"}]})
-    assert mate.phones_of(BO) == ["mobile_app_ny"]
+    # Den valgte telefon er ikke i Home Assistant (mere), så beskeden går til den, der er
+    assert mate.phones_of(BO) == ["mobile_app_bos_iphone"]
+    assert "phone:mobile_app_ny" in mate.problems()
+    async_mock_service(hass, "notify", "mobile_app_ny")
+    assert mate.phones_of(BO) == ["mobile_app_ny"] and not mate.problems()
 
 
 async def test_mind_om_naar_morgenbeskeden_kommer_paa_samme_tid(
@@ -262,3 +266,16 @@ async def test_mind_om_naar_morgenbeskeden_kommer_paa_samme_tid(
     # Anna har opgaven i sin morgenbesked. Bos egen telefon er ikke på den fælles liste
     assert len(phones["anna"]) == 1 and "Alles" in phones["anna"][0].data["message"]
     assert [c.data["message"] for c in phones["bo"]] == ["☑️ Bos"]
+
+
+def test_ny_gentagelse_taeller_fra_den_dag_den_staar_til():
+    """Fra hver måned til hver uge må ikke flytte ugedagen."""
+    book, today = Book(), date(2027, 2, 19)
+    key = book.save_task({"text": "Rens", "every": "month", "day": "2027-02-19"}, "", today)[0]
+    book.move_task(key, "done", "", today)
+    assert book.tasks[key]["day"] == "2027-03-19"
+    book.move_task(key, "done", "", date(2027, 3, 19))
+    raw = {**book.tasks[key], "id": key, "every": "week"}
+    book.save_task(raw, "", date(2027, 3, 20))
+    book.move_task(key, "done", "", date(2027, 4, 19))
+    assert book.tasks[key]["day"] == "2027-04-26"  # en mandag ligesom den 19.

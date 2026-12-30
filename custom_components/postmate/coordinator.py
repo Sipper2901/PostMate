@@ -413,7 +413,9 @@ class PostMate:
 
     def problems(self) -> problems.Found:
         """Det, der er galt lige nu, til Reparationer."""
-        out = problems.phones(self.hass, self.book.settings["phones"])
+        settings = self.book.settings
+        chosen = [*settings["phones"], *(p["phone"] for p in settings["people"])]
+        out = problems.phones(self.hass, chosen)
         if self._bins_late:
             out["bins"] = (problems.DAY, {})
         return out
@@ -1399,7 +1401,13 @@ class PostMate:
                 )
                 if self.hass.services.has_service("notify", phone):
                     found.setdefault(state.entity_id, phone)
-        return {**found, **{p["id"]: p["phone"] for p in self.book.settings["people"]}}
+        # Er den valgte telefon skiftet ud, må beskeden om medicin ikke forsvinde
+        chosen = {
+            p["id"]: p["phone"]
+            for p in self.book.settings["people"]
+            if p["id"] not in found or self.hass.services.has_service("notify", p["phone"])
+        }
+        return {**found, **chosen}
 
     async def _mail(self, event: Event) -> None:
         """En ny mail på en konto, man selv har valgt. Kun mails om pakker bliver læst helt."""
@@ -1592,7 +1600,11 @@ class PostMate:
 
     def _own_phones(self, people: Iterable[str]) -> list[str]:
         phones = self.own_phones()
-        return [phones[who] for who in dict.fromkeys(people) if who in phones]
+        return [
+            phones[who]
+            for who in dict.fromkeys(people)
+            if who in phones and self.hass.services.has_service("notify", phones[who])
+        ]
 
     def _phones_to(self, person: str, by: str) -> tuple[bool, list[str]]:
         """Personens egen telefon. Findes den ikke, de fælles, men ikke afsenderens."""

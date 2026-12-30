@@ -12,6 +12,7 @@ from typing import Any
 from .fields import NOW, BookError, clock, day, new_id, person, text, whole
 
 MAX_PILLS, MAX_TIMES = 60, 6
+MOST = 10_000  # så mange kan der højst være tilbage
 SEEN = 31  # så mange dage huskes det, om den blev taget
 LOW = 7  # er der til så få dage, står det i beskeden
 
@@ -81,7 +82,7 @@ class Pills:
         self.pills[key] = {
             "who": who, "name": name, "dose": text(raw.get("dose"), 120), "times": times,
             "days": days, "until": day(raw.get("until")) or "",
-            "left": _amount(raw.get("left"), 10_000), "per": _amount(raw.get("per"), 100) or 1.0,
+            "left": _amount(raw.get("left"), MOST), "per": _amount(raw.get("per"), 100) or 1.0,
             # Uden en person bag den, der skriver, ville ingen kunne finde den igen
             "private": bool(raw.get("private")) and bool(writer), "by": writer,
             "since": old["since"] if same else f"{now:%Y-%m-%dT%H:%M}",
@@ -117,7 +118,7 @@ class Pills:
         else:
             used = row["taken"].pop(dose)[1]
         if row["left"] is not None:
-            row["left"] = round(row["left"] + used, 2)
+            row["left"] = min(MOST, round(row["left"] + used, 2))
 
     def lasts(self, row: Mapping[str, Any], now: datetime) -> int | None:
         """Så mange hele dage er der til endnu. None: det vides ikke, eller der er nok."""

@@ -92,6 +92,12 @@ def _plan(raw: Mapping[str, Any]) -> dict[str, Any]:
     return {"name": name, "start": start, "weeks": weeks}
 
 
+def _new(mine: Mapping[str, Any], other: Mapping[str, Any], most: int) -> dict[str, Any]:
+    """Det, der ikke er her i forvejen, så længe der er plads."""
+    rows = [k for k in other if k not in mine][: max(0, most - len(mine))]
+    return {k: other[k] for k in rows}
+
+
 def _after(start: date, every: str, last: date) -> date:
     """Den første dag i rækken fra start, der ligger efter last."""
     if step := EVERY[every]:
@@ -405,11 +411,12 @@ class Book(Game, Machines, School, Pills, Cases):
         if time and (not day or (time == NOW and old.get("time") != NOW)):
             day = today.isoformat()  # et klokkeslæt uden en dag er i dag
         fields = {
-            "note": str(raw.get("note") or "").strip()[:1000],
+            "note": str(raw.get("note") or "").strip()[:1000].strip(),
             "who": _people(raw.get("who") or []),
             "day": day,
             "time": time,
-            "start": old["start"] if old and old["day"] == day else day,
+            # Går den over fra hver måned til hver uge, tælles der fra den dag, den står til
+            "start": old["start"] if old and (old["day"], old["every"]) == (day, every) else day,
             "every": every,
             "turn": bool(raw.get("turn")) and bool(every),
             "high": bool(raw.get("high")),
@@ -505,7 +512,7 @@ class Book(Game, Machines, School, Pills, Cases):
     def add_word(self, key: Any, text: Any, by: str, today: date) -> None:
         """En kommentar til opgaven."""
         words = self.task(key)["words"]
-        if not (said := str(text or "").strip()[:500]):
+        if not (said := str(text or "").strip()[:500].strip()):
             raise BookError("note")
         words.append({"by": _who(by), "text": said, "day": today.isoformat()})
         del words[:-MAX_WORDS]
@@ -627,7 +634,7 @@ class Book(Game, Machines, School, Pills, Cases):
         if last and (before := _day(raw["last"].get("before"))):  # så den stadig kan tages tilbage
             last.update(before=before, who=_people(raw["last"].get("who") or []))
             last["time"] = clock(raw["last"].get("time"))
-        start = _day(raw.get("start")) if task["every"] else None
+        start = _day(raw.get("start"))
         task.update(status=status, done=done, words=words, made=made, last=last or None)
         task["day"] = _day(raw.get("day")) or task["day"]  # "nu" var, da den blev skrevet
         return {**task, "start": start or task["day"]}
@@ -804,8 +811,12 @@ class Book(Game, Machines, School, Pills, Cases):
         self.add_lessons(other)
         self.add_pills(other)
         self.add_cases(other)
-        self.returns = {**other.returns, **self.returns}
-        self.birthdays = {**other.birthdays, **self.birthdays}
+        self.returns = {**self.returns, **_new(self.returns, other.returns, MAX_RETURNS)}
+        born = {(b["name"].casefold(), b["day"]) for b in self.birthdays.values()}
+        more = {
+            k: b for k, b in other.birthdays.items() if (b["name"].casefold(), b["day"]) not in born
+        }
+        self.birthdays |= _new(self.birthdays, more, MAX_BIRTHDAYS)
         machines = {**other.machines, **self.machines}
         mine = sorted(machines, key=lambda k: k not in self.machines)[:MAX_MACHINES]
         self.machines = {k: machines[k] for k in mine}
