@@ -49,7 +49,7 @@ from .const import (
     TASK_DONE,
 )  # fmt: skip
 from .fields import NOW
-from .game import PHOTO, level
+from .game import MAX_XP, PHOTO, level
 from .goods import PRIVATE, STANDARD
 from .message import carrier_of, read_mail
 from .speak import Speak, listed
@@ -191,6 +191,8 @@ SAY = {
     "trophy": ("Nyt trofæ: {names}", "New trophy: {names}"),
     "keep_going": ("Godt gået! Du har nu {xp} XP.", "Well done! You now have {xp} XP."),
     "goal_met": ("I nåede ugens mål! 🎉", "You reached this week's goal! 🎉"),
+    "dare_met": ("Du klarede ugens udfordring! 🎯", "You beat this week's challenge! 🎯"),
+    "dare_text": ("{how}. +{n} point og {xp} XP", "{how}. +{n} points and {xp} XP"),
     "goal_text": ("{xp} XP sammen", "{xp} XP together"),
     "bought": ("{who} har købt: {what}", "{who} bought: {what}"),
     "pot_full": ("I nåede det! {what}", "You made it! {what}"),
@@ -307,6 +309,7 @@ class PostMate:
                 "wishes",
                 "packs",
                 "machines",
+                "dared",
             ),
         )
         self.folder = Path(hass.config.path(FILES))
@@ -1031,6 +1034,7 @@ class PostMate:
             "own_phones": self.own_phones(),
             "stars": {k: self.book.balance(k) for k in settings["players"]},
             "game": self.book.standing(self.today),
+            "dare": self.book.dare(self.today),
             "shop": [
                 {"id": k, **{n: v for n, v in x.items() if n != "std"}}
                 for k, x in (self.book.shop or {}).items()
@@ -1507,6 +1511,12 @@ class PostMate:
     def _cheer(self, before: Mapping[str, int]) -> None:
         """Sig tillykke med et nyt niveau, nye trofæer og ugens mål."""
         lang = 0 if self.danish else 1
+        for who, points in self.book.dare_won(self.today).items():
+            how = (self.book.dare(self.today) or {})["text"][lang]
+            text = self.say("dare_text", how=how, n=points, xp=min(points, MAX_XP))
+            self.hass.bus.async_fire("postmate_challenge", {"who": who, "text": how})
+            title, phones = self.say("dare_met"), self._own_phones([who])
+            self._later(title, text, f"postmate-dare-{who}", None, phones, who, "game")
         together = self.book.goal(self.today)
         for who, row in self.book.standing(self.today).items():
             new = [TROPHIES[key] for key in self.book.check_won(who, self.today)]

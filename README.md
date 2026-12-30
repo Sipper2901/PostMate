@@ -14,6 +14,7 @@
 - 📅 **Aftaler** fra de kalendere, du vælger, med hver sin farve. Ligger affald også i din egen kalender, vises det kun én gang.
 - 🏆 **Point og trofæer.** Giv en opgave point, så får den, der klarer den, både XP og point at bruge. XP giver nye niveauer og over 900 trofæer med hver sit billede.
 - 🛍️ **Butikken.** Brug pointene på noget rart: knap 600 ting på 12 hylder, fx mad, fritid, ture, familie, børn, kærester og små fordele i spillet. Hylden 18+ kan kun ses af voksne, der er logget ind som sig selv, og beskeder på telefonen siger ikke, hvad der er købt fra den. Ret priserne, og tilføj jeres egne ting. Det, du sletter, kommer ikke igen med en opdatering, men kan gendannes enkeltvis eller på én gang under *Standardvarer*. Et køb skal bekræftes og kan fortrydes i to minutter.
+- 🎯 **Ugens udfordring.** Hver mandag kommer der en ny, fx *Lav opgaver på 4 forskellige dage*. Den, der klarer den, får en bonus og besked på telefonen. I vælger selv, hvor meget den giver, og kan bytte den til en anden.
 - 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
 - 🌠 **Ønsker.** Mangler der noget i butikken, kan børnene ønske det. En voksen sætter prisen og lægger det på hylden.
 - 📋 **Opgavepakker.** Flere opgaver, der hører sammen, fx *Rengøring fredag*, med point og XP. Læg dem alle på tavlen med ét tryk, og lav jeres egne.

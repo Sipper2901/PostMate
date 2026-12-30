@@ -57,6 +57,8 @@ async def together(page: Any, house: Any, base: str, me: str, shot: Any) -> None
     await shot("venter", his)
 
     await page.goto(f"{base}/postmate?points", timeout=90000)
+    await page.locator(".dare").first.wait_for(timeout=60000)
+    await shot("udfordring", page)
     await page.locator("[data-act=proof]").first.click(timeout=60000)
     await page.locator("dialog[open] img.proof").wait_for()
     assert await page.locator("dialog[open] img.proof").evaluate("(x) => x.naturalWidth") == 1

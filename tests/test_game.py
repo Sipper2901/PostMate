@@ -13,7 +13,14 @@ from custom_components.postmate.book import Book, BookError
 from custom_components.postmate.const import GIFT, KEEP, SERVED
 from custom_components.postmate.game import floor, level, streak, title
 from custom_components.postmate.goods import GOODS, STANDARD
-from custom_components.postmate.trophies import CHORES, GROUPS, TROPHIES, chores
+from custom_components.postmate.trophies import (
+    CHORES,
+    DARES,
+    GROUPS,
+    TROPHIES,
+    chores,
+    dare_text,
+)
 from custom_components.postmate.undo import Undo
 
 TODAY = date(2026, 12, 28)  # en mandag
@@ -227,6 +234,44 @@ def test_ugens_maal() -> None:
     assert not book.goal(TODAY + timedelta(days=7))
 
 
+def test_ugens_udfordring() -> None:
+    book = home(dare_points=30)
+    while DARES[book._dare(TODAY)] != ("active", 4):
+        book.next_dare(ANNA)
+    with pytest.raises(BookError, match="adult"):
+        book.next_dare(KID)
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    do(book, KID, today=monday - timedelta(days=1))  # sidste uge
+    for i in (0, 1, 1, 2):
+        do(book, KID, today=monday + timedelta(days=i))
+    book.give(KID, 5, 5, "", ANNA, monday + timedelta(days=4))  # er ikke en opgave
+    at = monday + timedelta(days=3)
+    assert book.dare(at)["who"][KID] == {"have": 3, "won": False} and not book.dare_won(at)
+    before = book.balance(KID), book.tally[KID]["xp"], book.tally[KID]["bonus"]
+    do(book, KID, today=at)
+    assert book.dare_won(at) == {KID: 30} and not book.dare_won(at)
+    assert book.balance(KID) == before[0] + 30 + book.stars[-2]["stars"]
+    assert book.dare(at)["who"][KID]["won"] and Book.restore(book.dump(), at).dared == book.dared
+    # Den sidste var alligevel ikke lavet, så bonussen går tilbage. Også efter et nyt valg
+    book.next_dare(ANNA)
+    assert not book.dare_won(at)
+    book.take_back(book.stars[-2]["id"])
+    after = book.balance(KID), book.tally[KID]["xp"], book.tally[KID]["bonus"]
+    assert after == before and not book.dared
+    assert not book.dare(monday + timedelta(days=7))["who"][KID]["have"]
+    book.set_settings({"dare_points": 0})
+    assert book.dare(at) is None and not book.dare_won(at)
+    # Er et point penge værd, vælger man det selv
+    assert Book({"settings": {"star_value": 2.0}}).settings["dare_points"] == 0
+
+
+def test_alle_udfordringer_har_en_tekst() -> None:
+    for metric, count in DARES:
+        assert all(str(count) in words for words in dare_text(metric, count))
+        assert Book()._dare_have(KID, metric, TODAY) == 0
+    assert dare_text("vacuum", 1) == ("Lav 1 opgave med støvsugning", "Do 1 task with vacuuming")
+
+
 def test_stjerner_fra_foer_bliver_til_point() -> None:
     row = {"id": "a" * 12, "who": KID, "text": "Bord", "day": "2026-12-01", "task": "b" * 12}
     old = {
@@ -348,6 +393,26 @@ async def test_beskeder_og_skaerm(hass, entry, phones, hass_ws_client) -> None: 
     assert mate.book.balance(BO) == 70
 
 
+async def test_besked_om_ugens_udfordring(hass, entry, phones, hass_ws_client) -> None:  # noqa: F811
+    mate, ws = entry.runtime_data, await hass_ws_client(hass)
+    mate.book.set_settings({"players": [ANNA, BO], "owner_check": ""})
+    while DARES[mate.book._dare(mate.today)] != ("done", 5):
+        assert (await ask(ws, "next_dare"))["success"]
+    done = async_capture_events(hass, "postmate_challenge")
+    keys = []
+    for _ in range(5):
+        assert not done
+        keys += (await ask(ws, "task", {"task": {"text": "Leg", "who": [BO]}}))["result"]["ids"]
+        await mate.move_task(keys[-1], "done", BO)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    [note] = [c.data for c in phones["bo"] if "challenge" in c.data["title"]]
+    assert note["message"] == "Do 5 tasks. +20 points and 20 XP" and done[0].data["who"] == BO
+    assert mate.public()["dare"]["who"][BO] == {"have": 5, "won": True}
+    assert mate.book.balance(BO) == 70
+    await mate.move_task(keys[0], "open", BO)
+    assert mate.book.balance(BO) == 40 and not mate.public()["dare"]["who"][BO]["won"]
+
+
 async def test_mind_om_retur_og_foedselsdag(hass, entry, phones) -> None:  # noqa: F811
     mate = entry.runtime_data
     mate.book.can_return({"id": "own:1", "name": "Sko"}, mate.today - timedelta(days=11))
@@ -436,7 +501,7 @@ async def test_regnskabet_passer_altid(seed) -> None:
     )
     everyone = [ANNA, BO, KID]
     book.set_settings({"players": everyone})
-    names = ("tasks", "shop", "stars", "tally", "won", "pots")
+    names = ("tasks", "shop", "stars", "tally", "won", "pots", "dared")
     regrets, keys, bought = Undo(lambda: book, names), [], 0
     filled = 0
 
@@ -506,6 +571,7 @@ async def test_regnskabet_passer_altid(seed) -> None:
 
     async def work() -> None:
         one()
+        book.dare_won(today)
         for person in everyone:
             book.check_won(person, today)
 
@@ -526,12 +592,15 @@ async def test_regnskabet_passer_altid(seed) -> None:
             tally = book.tally.get(person) or {"earned": 0, "spent": 0, "xp": 0, "bought": 0}
             assert book.balance(person) == tally["earned"] - tally["spent"]
             assert tally["xp"] >= 0 and tally["bought"] >= 0
+            if won := book._dared(person, today):
+                metric, count = DARES[won["dare"]]
+                assert book._dare_have(person, metric, today) >= count
         if turn % 20 == 0:  # og en backup kan altid læses igen
             again = Book.restore(book.dump(), today)
             assert again.stars == book.stars and again.tasks == book.tasks
         for pot in book.pots.values():
             saved = sum(pot["paid"].values())
             assert saved <= pot["price"] and (saved == pot["price"]) == bool(pot["day"])
-    assert bought > 50 and filled > 5 and len(book.stars) > 100
+    assert book.dared and bought > 50 and filled > 5 and len(book.stars) > 100
     again = Book(deepcopy(book.dump()))
     assert [again.balance(p) for p in everyone] == [book.balance(p) for p in everyone]

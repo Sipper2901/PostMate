@@ -14,6 +14,7 @@
 - 📅 **Events** from the calendars you choose, each with its own colour. If waste is also in your own calendar, it is only shown once.
 - 🏆 **Points and trophies.** Give a task points, and whoever does it earns both XP and points to spend. XP gives new levels and more than 900 trophies, each with its own picture.
 - 🛍️ **The shop.** Spend the points on something nice: almost 600 things on 12 shelves, such as food, free time, trips, family, children, couples and small boosts in the game. The 18+ shelf can only be seen by adults who are logged in as themselves, and phone messages don't say what was bought from it. Change the prices and add your own. What you delete doesn't come back with an update, but can be restored one by one or all at once under *Standard items*. A purchase must be confirmed and can be undone for two minutes.
+- 🎯 **This week's challenge.** There is a new one every Monday, such as *Do something on 4 different days*. Whoever beats it gets a bonus and a message on their phone. You choose how much it gives, and you can swap it for another.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
 - 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
 - 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.

@@ -396,3 +396,18 @@ TROPHIES, GROUPS = _build()
 # Tællerne, der følger af ordene og datoen
 KINDS = [c[0] for c in CHORES]
 DATES = [*(f"weekday{i}" for i in range(7)), *(f"month{i:02}" for i in range(1, 13))]
+# Ugens udfordring: tælleren, og hvor mange der skal til. Der kommer en ny hver mandag
+DARES = [
+    ("done", 5), ("active", 4), ("tidying", 2), ("ontime", 3), ("dishes", 3), ("help", 2),
+    ("weekend", 2), ("done", 7), ("laundry", 2), ("early", 2), ("cooking", 2), ("active", 5),
+    ("vacuum", 1), ("high", 2), ("kitchen", 2), ("most", 3), ("trash", 2), ("done", 10),
+    ("bathroom", 1), ("ontime", 5), ("garden", 1), ("help", 3), ("beds", 2), ("active", 6),
+]  # fmt: skip
+
+
+def dare_text(metric: str, count: int) -> tuple[str, str]:
+    """Hvad der skal til, på dansk og engelsk."""
+    da, en = GROUPS[metric]["how"]
+    if count == 1:
+        da, en = da.replace("{n} opgaver", "{n} opgave"), en.replace("{n} tasks", "{n} task")
+    return da.format(n=count), en.format(n=count)
