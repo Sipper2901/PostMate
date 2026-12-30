@@ -283,6 +283,18 @@
     "bins": {
       "title": "PostMate can't fetch the collection days",
       "description": "The waste company's site hasn't answered for a day, so PostMate shows the days it fetched last. It usually fixes itself. If it doesn't, choose the address again in PostMate."
+    },
+    "disk": {
+      "title": "PostMate can't save",
+      "description": "The disk is full or can't be written to. What you change in the Mate apps now may be lost. Check storage in Settings → System → Storage."
+    },
+    "calendar": {
+      "title": "The calendar {name} can't be read",
+      "description": "PostMate hasn't been able to get events from {name} for a day. What is shown may be old. Check the calendar in Devices & services."
+    },
+    "carrier": {
+      "title": "Parcels with {name} can't be tracked",
+      "description": "{name} hasn't answered for a day, so PostMate shows what was last known. Check the parcel with the company itself in the meantime."
     }
   }
 }

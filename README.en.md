@@ -23,6 +23,8 @@
 - 🧳 **Packing lists.** Choose weekend, sun, skiing or camping and who is coming, and most of it is filled in. Everyone ticks off the same list, and the evening before you're told what's missing.
 - 🗒️ **Checklists.** Write what you need to remember as a list and choose when it must be ready. PostMate asks *Have you remembered …?* beforehand with whatever is missing: the day before or up to a week before, and again on the day. Items you tick off are crossed out but stay on the list. Press *Done* and the list moves down under *Done*, where it stays until you delete it. A list can also come back every day, week or month.
 - 🐷 **Saving together.** Save points for something big, such as a day at a theme park. Everyone can add points, and you're told when you reach it.
+- 👨‍👩‍👧 **Family goals.** Set a goal, such as *1,000 points and a trip to the cinema*, and let everyone's points count by themselves. Everything you earn from now on moves the goal, and you still keep your points.
+- 🚗 **Drop-off and pick-up.** Enter who takes and collects the children on which days. Whoever has the trip is reminded in good time. If they tap *I can't*, the other adults are asked, and the first to tap *I'll do it* has it. The evening before, you're told about trips no one has. You can also ask Assist: *Who picks up Emma tomorrow?*
 - 🌠 **Wishes.** Is something missing in the shop? The children can wish for it. An adult sets the price and puts it on the shelf.
 - 📋 **Task packs.** Tasks that belong together, such as *Friday cleaning*, with points and XP. Put them all on the board with one tap, and make your own.
 - 📷 **Approve with a photo.** When someone else does your task, they take a photo of it. You get it on your phone and say yes or no, and only a yes gives them the points. A no opens the task again. Another adult can also answer, and you can turn off the photo or the approval under the gear.
@@ -90,6 +92,8 @@ Tap ✨ at the top. The menu is the same in all seven apps and only shows what y
 - 📅 **The week ahead.** Bins, appointments, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
 - ↩️ **Undo.** When you delete something, a button right afterwards puts it back.
 - 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
+- 🌙 **Good night.** The last things before bed: what is open or switched on, what happens tomorrow, and what needs to come out of the freezer.
+- 🩺 **Health check.** One tap shows whether all your apps are well and what you can do if something isn't. If an app can't save or fetch data for a day, you're told on the phone you choose.
 - 💾 **Backup of all apps.** One tap gives you one file with everything from all your Mate apps, including photos, receipts and 3D models. When you import it again, you first see what is in it and choose which apps to use it for. Passwords and keys are not included. Keep the file where only you can get to it.
 - 🗓️ **Automatic backup.** Switch it on, and a backup is saved every week in the folder `mates_backup` next to your configuration. The four newest are kept. Tap *Try* to see whether one works without changing anything. Download a copy to your computer now and then, because the folder is on the same disk.
 

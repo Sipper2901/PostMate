@@ -280,6 +280,10 @@ FOLLOW: dict[str, Fetch] = {
 }
 
 
+NAMES = {"postnord": "PostNord", "gls": "GLS", "danskefragtmænd": "Danske Fragtmænd",
+         "budbee": "Budbee"}  # fmt: skip
+
+
 def key_of(carrier: str) -> str | None:
     """Firmaets navn, som man har skrevet det, til det, vi kan følge."""
     name = re.sub(r"\W", "", carrier).casefold()

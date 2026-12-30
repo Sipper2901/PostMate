@@ -265,6 +265,24 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("[data-act=lessons]").scroll_into_view_if_needed()
     await shot("skole")
 
+    # Hente og bringe: lav en tur, og aflys den i morgen
+    await page.locator("[data-act=rides]").click()
+    dialog = page.locator("dialog[open]")
+    await dialog.locator("[data-act=ride]").click()
+    await dialog.locator("[name=name]").fill("Ida")
+    await dialog.locator("[name=place]").fill("Børnehaven")
+    await dialog.locator("[name=at]").fill("23:59")
+    for box in await dialog.locator("[name=days]").all():
+        await box.check(force=True)
+    await shot("tur")
+    await dialog.locator("button.go").click()
+    await dialog.locator("[data-act=trip]").nth(1).click()
+    await dialog.locator("[name=who]").select_option("off")
+    await dialog.locator("button.go").click()
+    await page.locator("[data-act=trip] s").wait_for()
+    await page.locator("[data-act=rides]").scroll_into_view_if_needed()
+    await shot("hente")
+
     # Medicin: skriv en ind, og tag den. Så en pakkeliste med det, der er i forvejen
     await page.locator("[data-act=pills]").click()
     await page.locator("dialog[open] [data-act=pill]").click()
@@ -363,6 +381,14 @@ async def run(page: Any, house: Any, base: str) -> None:
     await page.locator("dialog[open] [name=points]").fill("15")
     await page.locator("dialog[open] button.go").click()
     await page.locator(".pot", has_text="15 af 40").wait_for()
+    # Et familiemål, hvor alles point tæller med
+    await page.locator("[data-act=pot]").first.click()
+    await page.locator("dialog[open] [name=name]").fill("En tur i biografen")
+    await page.locator("dialog[open] [name=price]").fill("200")
+    await page.locator("dialog[open] label:has([name=auto][value='1'])").click()
+    await shot("familiemaal")
+    await page.locator("dialog[open] button.go").click()
+    await page.locator(".pot", has_text="0 af 200").wait_for()
     # Et ønske, der får en pris og kommer i butikken
     await page.locator("[data-act=wish]").last.click()
     await page.locator("dialog[open] [name=name]").fill("Slim")

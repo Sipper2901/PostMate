@@ -23,6 +23,8 @@
 - 🧳 **Pakkelister.** Vælg weekend, sol, ski eller camping, og hvem der skal med, så er det meste skrevet ind. Alle krydser af på samme liste, og aftenen før kommer der besked om det, der mangler.
 - 🗒️ **Huskelister.** Skriv det, I skal huske, i punkter, og vælg, hvornår det skal være klar. PostMate spørger *Har du husket …?* inden, med det, der mangler: dagen før eller op til en uge før, og igen på dagen. Det, der er krydset af, bliver streget over og stående. Tryk *Løst*, så ryger listen ned under *Løst*, og der bliver den, til I sletter den. En liste kan også komme igen hver dag, uge eller måned.
 - 🐷 **Fælles opsparing.** Spar point sammen til noget stort, fx en tur i Tivoli. Alle kan lægge i, og I får besked, når I når det.
+- 👨‍👩‍👧 **Familiemål.** Sæt et mål, fx *1.000 point og en tur i biografen*, og lad alles point tælle med af sig selv. Alt, I tjener fra nu af, flytter målet, og I beholder stadig jeres point.
+- 🚗 **Hente og bringe.** Skriv ind, hvem der henter og bringer børnene hvilke dage. Den, der har turen, får besked i god tid. Trykker de *Jeg kan ikke*, bliver de andre voksne spurgt, og den første, der trykker *Jeg tager den*, har den. Aftenen før kommer der besked om de ture, ingen har. Spørg også Assist: *Hvem henter Ida i morgen?*
 - 🌠 **Ønsker.** Mangler der noget i butikken, kan børnene ønske det. En voksen sætter prisen og lægger det på hylden.
 - 📋 **Opgavepakker.** Flere opgaver, der hører sammen, fx *Rengøring fredag*, med point og XP. Læg dem alle på tavlen med ét tryk, og lav jeres egne.
 - 📷 **Godkend med et billede.** Klarer en anden din opgave, tager de et billede af det. Du får det på telefonen og siger ja eller nej, og først ved et ja får de pointene. Et nej åbner opgaven igen. En anden voksen kan også svare, og under tandhjulet kan du slå billedet eller godkendelsen fra.
@@ -90,6 +92,8 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 📅 **Ugens overblik.** Affald, aftaler, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
 - ↩️ **Fortryd.** Når du sletter noget, er der en knap til at lægge det tilbage lige bagefter.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
+- 🌙 **Godnat.** Det sidste, før I går i seng: hvad der er åbent eller tændt, hvad der sker i morgen, og hvad der skal op af fryseren.
+- 🩺 **Sundhedstjek.** Ét tryk viser, om alle apps har det godt, og hvad du kan gøre, hvis noget driller. Kan en app ikke gemme eller hente data i et døgn, får du besked på den telefon, du vælger.
 - 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.
 - 🗓️ **Backup af sig selv.** Slå det til, så bliver der gemt en backup hver uge i mappen `mates_backup` ved siden af din opsætning, og de fire nyeste bliver gemt. Tryk *Prøv*, så ser du, om den kan bruges, uden at noget bliver ændret. Tag en kopi ned på din computer en gang imellem, for mappen ligger på den samme disk.
 

@@ -134,6 +134,7 @@ class Game(Together):
         tally = self._tally(row["who"])
         tally["xp"] += row["xp"]
         tally["earned"] += row["stars"]
+        self.count_in(row)
         if not row["task"]:
             tally["bonus"] += 1  # ikke en opgave
             return
@@ -151,6 +152,7 @@ class Game(Together):
         tally = self._tally(who)
         for name, value in (("xp", row["xp"]), ("earned", row["stars"])):
             tally[name] = max(0, tally[name] - value)
+        self.count_in(row, -1)
         if row["task"]:
             for name in self._names(row):
                 tally[name] = max(0, tally[name] - 1)

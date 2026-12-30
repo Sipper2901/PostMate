@@ -283,6 +283,18 @@
     "bins": {
       "title": "PostMate kan ikke hente tømmedagene",
       "description": "Renovationens side har ikke svaret i et døgn, så PostMate viser de dage, der blev hentet sidst. Det går som regel over af sig selv. Bliver det ved, så vælg adressen igen i PostMate."
+    },
+    "disk": {
+      "title": "PostMate kan ikke gemme",
+      "description": "Disken er fuld, eller der kan ikke skrives på den. Det, du ændrer i Mate-apps'ene nu, kan gå tabt. Se efter lageret under Indstillinger → System → Lager."
+    },
+    "calendar": {
+      "title": "Kalenderen {name} kan ikke læses",
+      "description": "PostMate har ikke kunnet hente aftaler fra {name} i et døgn. Det, der vises, kan være gammelt. Se efter kalenderen under Enheder og tjenester."
+    },
+    "carrier": {
+      "title": "Pakker hos {name} kan ikke følges",
+      "description": "{name} har ikke svaret i et døgn, så PostMate viser det, der sidst var kendt. Se efter pakken hos firmaet selv imens."
     }
   }
 }

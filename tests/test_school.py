@@ -89,6 +89,7 @@ async def test_besked_om_tasken(hass, entry, phones, hass_ws_client, freezer) ->
     hass.states.async_set(KID, "home", {"friendly_name": "Ida"})
     key = (await ask(ws, "lesson", dict(lesson=lesson)))["result"]["id"]
     row = next(r for r in mate.for_today() if r["id"] == f"bag-{KID}")
+    assert {k: row[k] for k in ("icon", "text", "note")} in mate.for_night()
     assert "gymnastiktøj" in row["text"] and row["icon"] == "🎒"
     assert any(r["icon"] == "🎒" and r["day"] == friday.isoformat() for r in mate.week())
     assert any(r["text"] == "Idræt" for r in mate.find())

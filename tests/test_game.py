@@ -560,7 +560,8 @@ async def test_regnskabet_passer_altid(seed, monkeypatch) -> None:
             case "give":
                 book.give(who, luck.randint(0, 200), luck.randint(0, 50), "", by, today)
             case "pot":
-                book.save_pot({"name": "Tivoli", "price": luck.randint(20, 400)}, by, today)
+                raw = {"name": "Tivoli", "price": luck.randint(20, 400)}
+                book.save_pot({**raw, "auto": luck.random() < 0.3}, by, today)
             case "put":
                 pot = luck.choice(list(book.pots) or [""])
                 if book.put(pot, who, luck.randint(1, 90), by, today):
@@ -574,6 +575,7 @@ async def test_regnskabet_passer_altid(seed, monkeypatch) -> None:
         one()
         book.dare_won(today)
         book.team_won(today)
+        book.reached(today)
         for person in everyone:
             book.check_won(person, today)
 
