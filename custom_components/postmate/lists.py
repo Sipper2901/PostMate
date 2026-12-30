@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import date, timedelta
 from typing import Any
 
-from .fields import NOW, BookError, clock, day, new_id, people, person, text, whole
+from .fields import EVERY, NOW, BookError, after, clock, day, new_id, people, person, text, whole
 
 MAX_LISTS, MAX_POINTS = 100, 100
 # Tegnene fra en liste, der er sat ind
@@ -30,8 +30,13 @@ class Lists:
     """Den del af bogen, der handler om huskelister."""
 
     def open_lists(self, data: Mapping[str, Any]) -> None:
-        # {id: {name, who, day, time, early, by, done: dag eller "", things: [{id, text, done}]}}
+        # {id: {name, who, day, time, early, by, done: dag eller "", things: [{id, text, done}],
+        #       every, start: hvor rækken begynder, last: da den sidst blev løst,
+        #       of: den liste, der gentages, og som den her er en løst gang af}}
         self.lists: dict[str, dict[str, Any]] = data.get("lists") or {}
+        for row in self.lists.values():  # fra før, de kunne gentages
+            for name in ("every", "start", "last", "of"):
+                row.setdefault(name, "")
 
     def one_list(self, key: Any) -> dict[str, Any]:
         if not isinstance(key, str) or key not in self.lists:
@@ -48,13 +53,16 @@ class Lists:
         when, at = day(raw.get("day")) or "", clock(raw.get("time"))
         if at == NOW:
             raise BookError("time")
-        if at and not when:
+        every = raw.get("every") if raw.get("every") in EVERY else ""
+        if (at or every) and not when:
             raise BookError("list_day")
         early = whole(raw.get("early"), 0, 30)
         row = {
             "name": name, "who": people(raw.get("who") or []), "day": when, "time": at,
             "early": 1 if early is None else early, "by": old.get("by", person(by)),
-            "done": old.get("done", ""), "things": old.get("things", []),
+            "done": old.get("done", ""), "things": old.get("things", []), "every": every,
+            "start": old["start"] if old and (old["day"], old["every"]) == (when, every) else when,
+            "last": old.get("last", ""), "of": old.get("of", ""),
         }  # fmt: skip
         if new := points(raw.get("text")):
             row["things"] = self._more(row["things"], new)
@@ -93,10 +101,25 @@ class Lists:
         gone, row = self._point(key, thing), self.one_list(key)
         row["things"] = [t for t in row["things"] if t is not gone]
 
-    def solve_list(self, key: Any, on: bool, today: date) -> None:
-        """Løst: listen ryger ned under Løst med alt det, der står på den."""
-        row = self.one_list(key)
-        row["done"] = (row["done"] or today.isoformat()) if on else ""
+    def solve_list(self, key: Any, on: bool, today: date) -> str:
+        """Løst: listen ryger ned under Løst med alt det, der står på den.
+
+        Gentager den sig, kommer den igen uden krydser. Svarer med dagen. Af dem, der gentages,
+        ligger kun den seneste under Løst, så der ikke kommer en ny hver uge for altid.
+        """
+        row, now = self.one_list(key), today.isoformat()
+        if not on or not row["every"]:
+            row["done"] = (row["done"] or now) if on else ""
+            return ""
+        for old in [k for k, r in self.lists.items() if r["of"] == key and r["done"]]:
+            del self.lists[old]
+        if len(self.lists) < MAX_LISTS:
+            same = {"every": "", "start": row["day"], "last": "", "of": key, "done": now}
+            self.lists[new_id()] = {**row, **same, "things": [{**t} for t in row["things"]]}
+        due, start = date.fromisoformat(row["day"]), date.fromisoformat(row["start"])
+        row["day"], row["last"] = after(start, row["every"], max(today, due)).isoformat(), now
+        row["things"] = [{**t, "done": False} for t in row["things"]]
+        return row["day"]
 
     def remove_list(self, key: Any) -> None:
         self.one_list(key)
@@ -139,7 +162,11 @@ class Lists:
             ]  # fmt: skip
             new = self.lists.pop(self.save_list({**row, "id": "", "text": ""}, row["by"]))
             things = list({t["id"]: t for t in things}.values())
-            self.lists[key] = {**new, "done": day(row["done"]) or "", "things": things}
+            self.lists[key] = {
+                **new, "done": day(row["done"]) or "", "things": things,
+                "start": day(row["start"]) or new["day"], "last": day(row["last"]) or "",
+                "of": text(row["of"], 12),
+            }  # fmt: skip
 
     def add_lists(self, other: Lists) -> None:
         """Det fra en backup, der ikke er her i forvejen."""

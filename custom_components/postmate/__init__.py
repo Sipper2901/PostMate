@@ -372,8 +372,8 @@ async def _list(mate: PostMate, data: dict[str, Any]) -> Any:
     return {"id": await mate.save_list(data["list"], data["by"])}
 
 
-async def _solve_list(mate: PostMate, data: dict[str, Any]) -> None:
-    await mate.solve_list(data["id"], bool(data.get("on", True)))
+async def _solve_list(mate: PostMate, data: dict[str, Any]) -> Any:
+    return {"day": await mate.solve_list(data["id"], bool(data.get("on", True)))}
 
 
 async def _remove_list(mate: PostMate, data: dict[str, Any]) -> None:
@@ -483,7 +483,7 @@ async def _test(mate: PostMate, data: dict[str, Any]) -> Any:
 
 
 # Det, der flytter point, kan kun fortrydes kort, og kun hvis alt kan lægges tilbage
-REGRET = {"move_task", "star", "pay", "give", "buy", "serve", "put", "remove_pot"}
+REGRET = {"move_task", "star", "pay", "give", "buy", "serve", "put", "remove_pot", "solve_list"}
 MINUTES = 2
 ACTIONS: dict[str, Action] = {
     "parcel": _parcel,

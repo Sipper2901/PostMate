@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date
+from calendar import monthrange
+from datetime import date, timedelta
 from typing import Any
 
+EVERY = {"day": 1, "week": 7, "weeks": 14, "month": 0}  # dage mellem to gange
 NOW = "now"  # det skal gøres med det samme
 
 
@@ -49,6 +51,20 @@ def moment(value: Any) -> str:
     if at == NOW:
         raise BookError("time")
     return f"{day(when)}T{at}" if at else day(when) or ""
+
+
+def after(start: date, every: str, last: date) -> date:
+    """Den første dag i rækken fra start, der ligger efter last."""
+    if step := EVERY[every]:
+        return start + timedelta(days=step * max(0, (last - start).days // step + 1))
+    months = max(0, (last.year - start.year) * 12 + last.month - start.month)
+    while True:
+        year, month = divmod(start.year * 12 + start.month - 1 + months, 12)
+        # Den 31. bliver til den sidste dag i korte måneder, og er den 31. igen bagefter
+        day = date(year, month + 1, min(start.day, monthrange(year, month + 1)[1]))
+        if day > last:
+            return day
+        months += 1
 
 
 def whole(value: Any, low: int, top: int) -> int | None:

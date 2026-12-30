@@ -88,6 +88,7 @@ def _rest(rnd: random.Random, book: Book, now: datetime) -> None:
         one = rnd.choice([*book.lists, "nej"])
         raw = {"id": rnd.choice(["", one]), "name": LONG, "who": PEOPLE, "text": "Gave\nKage"}
         when = {"day": str(today), "time": "17:30", "early": rnd.choice([None, 0, 7])}
+        when["every"] = rnd.choice(["", "week", "month"])
         one = book.save_list({**raw, **rnd.choice([when, {}])}, ANNA)
         book.tick_point(one, book.lists[one]["things"][0]["id"], rnd.random() < 0.5)
         book.solve_list(one, rnd.random() < 0.5, today)

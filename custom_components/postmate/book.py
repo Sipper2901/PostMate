@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import re
-from calendar import monthrange
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
 from .cases import Cases
-from .fields import NOW, BookError, clock, new_id
+from .fields import EVERY, NOW, BookError, after, clock, new_id
 from .fields import day as _day
 from .fields import own_points as _own
 from .fields import people as _people
@@ -33,7 +32,6 @@ RETURN_DAYS = 14  # fortrydelsesretten, når noget er købt på nettet
 LYING = 5  # dage i pakkeshoppen, før vi siger til, når ingen kender den sidste dag
 PAPERS = ("yellow", "pink", "blue", "green", "orange", "white")
 TASK = ("open", "doing", "done")
-EVERY = {"day": 1, "week": 7, "weeks": 14, "month": 0}
 MAIL_ORDER = ("registered", "in_transit", "out_for_delivery", "at_pickup_point", "delivered")
 ROW_ID = re.compile(r"^[0-9a-f]{12}$")
 COLOR = re.compile(r"^#[0-9a-f]{6}$")
@@ -97,20 +95,6 @@ def _new(mine: Mapping[str, Any], other: Mapping[str, Any], most: int) -> dict[s
     """Det, der ikke er her i forvejen, så længe der er plads."""
     rows = [k for k in other if k not in mine][: max(0, most - len(mine))]
     return {k: other[k] for k in rows}
-
-
-def _after(start: date, every: str, last: date) -> date:
-    """Den første dag i rækken fra start, der ligger efter last."""
-    if step := EVERY[every]:
-        return start + timedelta(days=step * max(0, (last - start).days // step + 1))
-    months = max(0, (last.year - start.year) * 12 + last.month - start.month)
-    while True:
-        year, month = divmod(start.year * 12 + start.month - 1 + months, 12)
-        # Den 31. bliver til den sidste dag i korte måneder, og er den 31. igen bagefter
-        day = date(year, month + 1, min(start.day, monthrange(year, month + 1)[1]))
-        if day > last:
-            return day
-        months += 1
 
 
 def _birthday(born: date, year: int) -> date:
@@ -470,7 +454,7 @@ class Book(Game, Machines, School, Pills, Cases, Lists):
                     task["time"] = ""
                 due = date.fromisoformat(task["day"])
                 start = date.fromisoformat(task["start"])
-                task["day"] = _after(start, task["every"], max(today, due)).isoformat()
+                task["day"] = after(start, task["every"], max(today, due)).isoformat()
                 if task["turn"]:
                     task["who"] = [*task["who"][1:], *task["who"][:1]]
                 status = "open"

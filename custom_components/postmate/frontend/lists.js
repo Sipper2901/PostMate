@@ -14,7 +14,7 @@ export const withLists = (Base) => class extends Base {
   listFacts(x) {
     const names = x.who.map((id) => this.who(id)).filter(Boolean);
     const due = this.dueText(x);
-    return `${due ? `<small class="${this.isLate(x) ? "late" : ""}">📅 ${esc(due)}</small>` : ""}${x.done ? `<small>✓ ${this.t("solvedOn", { day: this.low(x.done) })}</small>` : ""}${names.length ? `<small>👤 ${esc(names.join(", "))}</small>` : ""}`;
+    return `${due ? `<small class="${this.isLate(x) ? "late" : ""}">📅 ${esc(due)}</small>` : ""}${x.done ? `<small>✓ ${this.t("solvedOn", { day: this.low(x.done) })}</small>` : ""}${x.every ? `<small>🔁 ${this.t(`r_${x.every}`)}</small>` : ""}${names.length ? `<small>👤 ${esc(names.join(", "))}</small>` : ""}`;
   }
 
   listPoint(x, p, cross = "") {
@@ -79,7 +79,8 @@ export const withLists = (Base) => class extends Base {
       ${x.id ? "" : `<label>${this.t("listPoints")}<textarea name="text" rows="5" maxlength="8000" placeholder="${this.t("pointsEx")}"></textarea></label><small>${this.t("listPointsHint")}</small>`}
       <label>📅 ${this.t("listDay")}<input type="date" name="day" value="${esc(x.day)}"></label>
       <div id="when" hidden><label>🕐 ${this.t("clock")}<input type="time" name="time" value="${esc(x.time)}"></label>
-      <label>🔔 ${this.t("early")}<select name="early">${this.options(early, String(x.early))}</select></label><small>${this.t("earlyHint")}</small></div>
+      <label>🔔 ${this.t("early")}<select name="early">${this.options(early, String(x.early))}</select></label><small>${this.t("earlyHint")}</small>
+      <label>🔁 ${this.t("repeat")}<select name="every">${this.options([["", this.t0("never")], ...["day", "week", "weeks", "month"].map((k) => [k, this.t0(`r_${k}`)])], x.every || "")}</select></label><small>${this.t("againHint")}</small></div>
       ${known.length ? `<h3>👤 ${this.t("whoList")}</h3><div class="pails">${known.map(([k, name]) => `<label><input type="checkbox" name="who" value="${esc(k)}" ${x.who.includes(k) ? "checked" : ""}>${esc(name)}</label>`).join("")}</div><small>${this.t("whoListHint")}</small>` : ""}
       <p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${x.id ? `<button class="btn bad" type="button" data-act="remove_list" data-id="${esc(x.id)}">${this.t("remove")}</button>` : ""}<button class="btn" type="button" data-act="${x.id ? "list" : "close"}" data-id="${esc(x.id)}">${this.t(x.id ? "back" : "cancel")}</button></div></form>`);
     const form = this.dialog.querySelector("form");
@@ -88,7 +89,7 @@ export const withLists = (Base) => class extends Base {
     fit();
     this.onSave = async (data) => {
       const day = data.get("day");
-      const saved = { id: x.id || "", name: data.get("name"), text: data.get("text") || "", day, time: day ? data.get("time") : "", early: data.get("early"), who: data.getAll("who") };
+      const saved = { id: x.id || "", name: data.get("name"), text: data.get("text") || "", day, time: day ? data.get("time") : "", early: data.get("early"), every: day ? data.get("every") : "", who: data.getAll("who") };
       const answer = await this.do("list", { list: saved });
       if (answer) this.showList(answer.id);
     };
@@ -112,7 +113,7 @@ export const withLists = (Base) => class extends Base {
         else if (!data.on) again(ok);
         else {
           if (this.dialog.open) this.dialog.close();
-          this.toast(this.t0("nowSolved"));
+          this.toast(ok.day ? this.t0("solvedAgain", { day: this.low(ok.day) }) : this.t0("nowSolved"), ok.undo);
         }
       });
     } else if (act === "remove_list" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.dialog.open && this.dialog.close());
