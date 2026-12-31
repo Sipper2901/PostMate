@@ -227,6 +227,12 @@ Under **Kom i gang → Flyt eller nulstil visning** kan du hente genveje, tilsta
 
 Åbn en fødselsdag, og skriv ét ønske pr. linje (maks. 30 ønsker på hver 160 tegn). Forslagene tager udgangspunkt i den kommende alder, når året kendes. Ønskerne er synlige i PostMate. Hold hemmelige gaveidéer i **Gaveidéer**.
 
-Gem, åbn fødselsdagen igen, og vælg som PostMate-administrator **Del gemt liste**. Gennemgå teksten. Alle med linket kan se ønskerne og reservationsstatus uden login. Navn, fødselsdato og hemmelige gaveidéer følger ikke med. Undgå personoplysninger i ønskerne. Send kun linket privat. Gæsten kan annullere fra samme browser med bevarede browserdata. Linket udløber efter 30 dage. **Luk link**, et nyt link eller ændringer til fødselsdagen eller listen fjerner de gamle reservationer.
+Gem, åbn fødselsdagen igen, og vælg som PostMate-administrator **Del gemt liste**. Gennemgå teksten. Alle med linket kan se ønskerne og reservationsstatus uden login. Navn, fødselsdato og hemmelige gaveidéer følger ikke med. Undgå personoplysninger i ønskerne. Send kun linket privat. Gæsten kan annullere fra samme browser med bevarede browserdata. Linket udløber efter 30 dage. **Luk link**, et nyt link, en tom liste eller ændring af navn eller fødselsdato fjerner de gamle reservationer.
 
 Uden for hjemmet kræves en allerede tilgængelig HTTPS-adresse til Home Assistant. Appen bruger den konfigurerede eksterne HTTPS-adresse, når den findes, ellers den aktuelle adresse. Kontrollér adressen før deling. PostMate åbner ingen porte.
+
+## Planlægger og personlige data
+
+Du kan vælge at synkronisere visning og familieprofiler på tværs af enheder på din egen konto. Listen med kaldenavne, interesser og smag er fælles for Mate-appene for samme bruger. Kladder til listefelter gemmes i browseren. Under **Lokal sikkerhedskopi** kan du eksportere og gendanne en enkelt liste. Filen indeholder privat tekst. Gendannelse slår listesynkronisering fra.
+
+Brug **Opdatér eksisterende link** efter redigering for at beholde reservationer på uændrede ønsker. En omdøbning tæller som et nyt ønske. Del QR-koden privat. Anledning, prioritet, pris, produktlink, billedlink og antal andele kan vises for gæster. Budget og interesser bliver i PostMate. Hver gæst kan reservere en andel og markere den købt. Der overføres ingen penge.

@@ -474,6 +474,11 @@ export const withGame = (Base) => class extends Base {
       <small>${this.t("birthdayHint", { n: this.data.settings.birthday_days })}</small><p class="err" role="alert"></p><div class="acts"><button class="btn go">${this.t("save")}</button>${r.id ? `<button class="btn" type="button" data-act="gift" data-id="${esc(r.id)}">🎁 ${this.t("giftTask")}</button><button class="btn" type="button" data-act="gifts" data-name="${esc(r.name)}">💡 ${this.t("gifts")}</button>${this.data.can_guests ? `<button class="btn" type="button" data-act="guests">🎉 ${this.t("guests")}</button>` : ""}<button class="btn bad" type="button" data-act="remove_birthday" data-id="${esc(r.id)}">${this.t("remove")}</button>` : ""}</div></form>`);
     this.onSave = async (data) => {
       const birthday = { id: r.id || "", name: data.get("name"), day: data.get("day"), wishlist: String(data.get("wishlist")||"").split("\n").map(x=>x.trim()).filter(Boolean), year: !data.has("noyear") };
+      for(const field of ["occasion","interest","budget"])birthday[field]=String(data.get(field)||"");
+      birthday.details=Object.fromEntries((r.wishlist||[]).map((w,i)=>[w,{
+        price:data.get("price"+i),url:data.get("url"+i),image:data.get("image"+i),
+        shares:data.get("shares"+i),priority:data.has("priority"+i),
+      }]));
       if (await this.do("birthday", { birthday })) this.dialog.close();
     };
   }

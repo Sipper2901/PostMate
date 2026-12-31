@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from .cases import Cases
 from .fields import EVERY, NOW, BookError, after, clock, new_id
@@ -611,7 +612,41 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter, Gifts, Si
         ):
             raise BookError("full")
         wishes = list(dict.fromkeys(w.strip() for w in lines if w.strip()))
+        metadata = raw.get("details", old.get("details", {}))
+        details = {}
+        for w in wishes:
+            info = metadata.get(w, {})
+            record = {}
+            for field in ("url", "image"):
+                url = str(info.get(field) or "").strip()
+                if url:
+                    parsed = urlsplit(url)
+                    if (
+                        len(url) > 500
+                        or not url.startswith("https://")
+                        or not parsed.hostname
+                        or parsed.username
+                        or "\\" in url
+                    ):
+                        raise BookError("invalid")
+                    record[field] = url
+            price = float(info.get("price") or 0)
+            shares = int(info.get("shares") or 1)
+            if not 0 <= price <= 1000000 or not 1 <= shares <= 30:
+                raise BookError("invalid")
+            if price:
+                record["price"] = round(price, 2)
+            if shares > 1:
+                record["shares"] = shares
+            if info.get("priority") is True:
+                record["priority"] = True
+            if record:
+                details[w] = record
         self.birthdays[key] = {
+            "details": details,
+            "occasion": _text(raw.get("occasion", old.get("occasion", "")), 60),
+            "interest": _text(raw.get("interest", old.get("interest", "")), 60),
+            "budget": _text(raw.get("budget", old.get("budget", "")), 20),
             "name": name,
             "day": when,
             "year": raw.get("year") is not False,
@@ -637,7 +672,9 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter, Gifts, Si
                  "day": at.isoformat(), "left": (at - today).days,
                  "age": age if row["year"] and age > 0 else None,
                  "current_age":current if row["year"] and current>=0 else None,
-                 "wishlist":row.get("wishlist",[])}
+                 "wishlist":row.get("wishlist",[]),"details":row.get("details",{}),
+                 "occasion":row.get("occasion",""),"interest":row.get("interest",""),
+                 "budget":row.get("budget","")}
             )  # fmt: skip
         return sorted(rows, key=lambda r: (r["left"], r["name"]))
 
