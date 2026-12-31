@@ -1,3 +1,4 @@
+import { openPlanner } from "./planner.js";
 // PostMates side, gangskærm og kort. Al data kommer fra Home Assistant; her bliver det kun vist.
 import { dress, follow, lookCss, lookTitle, openLook, wear } from "./look.js";
 import { GAME_CSS, withGame } from "./game.js";
@@ -960,6 +961,7 @@ class PostMatePanel extends Base {
     const wait = `<div class="empty">${this.t(this.failed ? "off" : "loading")}</div>`;
     this.main.innerHTML = `<div class="page"><header>
         <button data-act="menu" aria-label="${this.t("menu")}">☰</button><h1>📬 PostMate</h1>
+        <button data-act="planner" ${this.data ? "" : "disabled"} aria-label="${this.lang ? "My morning" : "Min morgen"}" title="${this.lang ? "My morning" : "Min morgen"}">📋</button>
         <button data-act="hub" aria-label="${esc(hubTitle(this._hass))}" title="${esc(hubTitle(this._hass))}">✨</button>
         <button data-act="look" aria-label="${esc(lookTitle(this._hass))}" title="${esc(lookTitle(this._hass))}">🎨</button>
         ${this.data ? `<button data-act="hall" aria-label="${this.t("hall")}" title="${this.t("hall")}">🖥️</button>` : ""}${this.data && this.admin ? `<button data-act="settings" aria-label="${this.t("settings")}">⚙️</button>` : ""}</header>
@@ -1118,6 +1120,7 @@ class PostMatePanel extends Base {
     }
     else if (act === "settings") this.settings();
     else if (act === "look") this.looks();
+    else if (act === "planner") openPlanner(this);
     else if (act === "hub") openHub(this._hass);
     else if (act === "parcel") this.showParcel(parcel());
     else if (act === "new-parcel") this.parcelForm({});
