@@ -20,14 +20,35 @@ export function departure(time,minutes) {
   return (start<0 ? Math.floor(start/1440)+" d · " : "")+[Math.floor(clock/60),clock%60].map(n=>String(n).padStart(2,"0")).join(":");
 }
 
+export function priority(tasks,today) {
+  const rank=x=>x.time==="now"?0:x.day && x.day<today?1:x.day===today?2:x.high?3:4;
+  return tasks.filter(x=>!x.done).sort((a,b)=>rank(a)-rank(b) ||
+    (a.day||"9999").localeCompare(b.day||"9999") || Number(!!b.high)-Number(!!a.high) ||
+    (a.time||"99").localeCompare(b.time||"99"));
+}
+
 export function openPlanner(app) {
-  const {section,node,t,input,live}=panel(app._hass,app.lang?"My morning":"Min morgen",!app.lang);
+  const {section,node,t,input,live,advice}=panel(app._hass,app.lang?"My morning":"Min morgen",!app.lang);
   const {tasks,events,today}=app.data, people=app.people(), me=app.me();
   const brief=section(today);
-  const active=tasks.filter(x=>!x.done).map(x=>({text:x.text,who:x.who.length?app.turn(x):[]}));
+  const active=priority(tasks,today).map(x=>({...x,who:x.who.length?app.turn(x):[]}));
   const mine=active.filter(x=>x.who.includes(me));
+  const first=mine[0];
+  const free=active.find(x=>!x.who.length);
+  const suggested=distribute(people,active).proposals[0];
+  advice("post",[
+    first && ["mine",first.text,[first.time==="now"?t("Haster","Urgent"):first.day && first.day<today?t("Frist overskredet","Overdue"):first.high?t("Høj prioritet","High priority"):t("Næste opgave","Next task"),first.day,first.time!=="now" && first.time].filter(Boolean).join(" · ")],
+    suggested && ["team",free.text+" → "+app.who(suggested[1]),t("Første ledige opgave til personen med færrest åbne opgaver. Kun forslag.","First unassigned task to the person with fewest open tasks. Suggestion only.")],
+  ],t("Ingen personlige eller ledige opgaver.","No personal or unassigned tasks."));
+  const timed=mine.find(x=>x.day>=today && /^\d\d:\d\d$/.test(x.time));
+  if(timed) {
+    const reminder=section(t("Gør klar i tide","Get ready in time"));
+    const lead=input(reminder,t("Forberedelsestid (min.)","Preparation time (min)"),15,"number");
+    lead.max="1440";
+    live(reminder,()=>timed.text+" · "+timed.day+" "+timed.time+t(" · begynd "," · start ")+departure(timed.time,+lead.value));
+  }
   node(brief,"p",me ? t("Mine åbne opgaver · ","My open tasks · ")+mine.length : t("Ingen tilknyttet person.","No linked person."));
-  mine.forEach(x=>node(brief,"p",x.text));
+  mine.forEach(x=>node(brief,"p",[x.day,x.time==="now"?t("Haster","Urgent"):x.time,x.text].filter(Boolean).join(" · ")));
   const travel=input(brief,t("Rejsetid i minutter","Travel minutes"),20,"number");
   const extra=input(brief,t("Ekstra minutter","Buffer minutes"),5,"number");
   const agenda=events.filter(e=>e.day===today);
