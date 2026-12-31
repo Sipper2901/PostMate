@@ -617,3 +617,37 @@ async def test_regnskabet_passer_altid(seed, monkeypatch) -> None:
     assert len(teams) > 1 < len(singles) and bought > 30 and filled > 3 and len(book.stars) > 100
     again = Book(deepcopy(book.dump()))
     assert [again.balance(p) for p in everyone] == [book.balance(p) for p in everyone]
+
+
+async def test_guest_reservations(hass, entry, hass_client_no_auth, freezer) -> None:  # noqa: F811
+    import asyncio
+
+    mate, client = entry.runtime_data, await hass_client_no_auth()
+    wishes = ["Tegnesæt", "Bog"]
+    key = mate.book.save_birthday({"name": "Demo", "day": "2016-02-29", "wishlist": wishes})
+    assert mate.book.next_birthdays(date(2027, 2, 27))[0]["current_age"] == 10
+    assert mate.book.next_birthdays(date(2027, 2, 28))[0]["current_age"] == 11
+    invite = await mate.invitations.invite(key, False, wishes)
+    path, token = invite["path"].split("#")
+    assert (await client.get(path)).status == 200
+
+    async def visit(**args):
+        return await client.post(path, json={"token": token, **args})
+
+    assert (await visit(token="bad")).status == 404
+    assert await (await visit()).json() == {
+        "items": [{"text": w, "taken": False, "mine": False} for w in wishes]
+    }
+    receipts = ["a" * 40, "b" * 40]
+    results = await asyncio.gather(*(visit(action="reserve", index=0, receipt=r) for r in receipts))
+    assert sorted(x.status for x in results) == [200, 409]
+    owner = next(i for i, x in enumerate(results) if x.status == 200)
+    assert (await visit(action="cancel", index=0, receipt=receipts[1 - owner])).status == 409
+    assert (await (await visit(codes={"0": receipts[owner]})).json())["items"][0]["mine"]
+    assert (await visit(action="cancel", index=0, receipt=receipts[owner])).status == 200
+    await mate.invitations.invite(key, True, [])
+    assert (await visit()).status == 404
+    fresh = await mate.invitations.invite(key, False, wishes)
+    token = fresh["path"].split("#")[1]
+    freezer.tick(timedelta(days=31))
+    assert (await visit()).status == 404

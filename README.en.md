@@ -216,3 +216,15 @@ Choose **Show first** or **Hide category** in the planner. Preferences are store
 ## Customize the planner
 
 Open **Get started → Try demo** to practice with fictional data. Close the demo to return. **Beginner** collapses most sections and **Expert** opens all of them. Use ☆ next to a section to add a shortcut. Large text, high contrast and shortcuts are remembered for your account in this browser.
+
+### Transfer your view
+
+Under **Get started → Transfer or reset view**, download shortcuts, mode, text size and contrast as JSON. Load the file in the same app on another device. No lists or user IDs are included. Undo a transfer or reset while the planner is open.
+
+## Wish lists for guests
+
+Open a birthday and add up to 30 wishes, one per line, up to 160 characters each. Suggestions use the upcoming age when known. Wishes are visible in PostMate. Keep surprises in **Gift ideas**.
+
+Save, reopen the birthday and as a PostMate administrator select **Share saved list**. Review the text. Anyone with the link can see wishes and reservation status without signing in. The page omits names, birth dates and private gift ideas. Avoid personal details in wishes. Send the link privately. Guests can cancel in the same browser with its data intact. The link expires after 30 days. Revocation, a new link or edits to the birthday or list clear previous reservations.
+
+Remote guests need an existing reachable HTTPS address for Home Assistant. The app prefers a configured external HTTPS address and falls back to the current address. Check it before sharing. PostMate opens no ports.
