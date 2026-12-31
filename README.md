@@ -192,3 +192,11 @@ Der er også sensorer for pakker på vej, pakker klar til afhentning og næste t
 - Kun administratorer kan ændre indstillinger. Alle kan tilføje pakker og opslag. Under tandhjulet kan du vælge, hvem der er administrator i PostMate, så det ikke er alle husets administratorer i Home Assistant. Vælg også, om kun de må bestemme point, priser og bonus. Husets ejer kan altid komme ind.
 
 Tak til [ha-parcel-integrations og affalddk](THIRD_PARTY.md) for viden om, hvordan tjenesterne svarer.
+
+## Kom i gang med ✨
+
+Vælg **Kom i gang** for at prøve en fiktiv dag og vælge begynder- eller ekspertvisning i fællesmenuen. Brug **Tilpas** for at ændre valget.
+
+**Samspil** samler dagens aftaler, vigtige beskeder og dine forfaldne PostMate-opgaver. Tilknyt din bruger til en person for at få egne opgaver med. Se drikke til madplanen, eller vælg gæstemenuen. Indtast varighed, kWh og frist for at få et prisforslag fra WattMate til madlavning eller print. Intet starter automatisk. Navnematch mellem reservedele og printmodeller skal kontrolleres manuelt. FixMate-opgaver kan ses i RoomMate, når rummet har det tilknyttede område. Opdatér de tilsluttede apps for at få alle forslag.
+
+**Mine data** kan kopiere visning, portionsmålinger, modeller, arbejdsliste, lager og projekter mellem enheder. Sammenlign kopierne, gem den valgte liste på din konto, og hent den på en anden enhed i samme installation. Åbn listen igen. Overførslen er manuel og erstatter hele den valgte kopi.
