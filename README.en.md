@@ -212,3 +212,7 @@ Before a shared restore, a separate verified copy of current app data is saved i
 My morning prioritizes urgent and due tasks, suggests assignments by open workload and calculates preparation time. No tasks are changed.
 
 Choose **Show first** or **Hide category** in the planner. Preferences are stored locally per user and can be reset. Suggestions use no external AI and send no notifications.
+
+## Customize the planner
+
+Open **Get started → Try demo** to practice with fictional data. Close the demo to return. **Beginner** collapses most sections and **Expert** opens all of them. Use ☆ next to a section to add a shortcut. Large text, high contrast and shortcuts are remembered for your account in this browser.

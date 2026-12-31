@@ -27,10 +27,21 @@ export function priority(tasks,today) {
     (a.time||"99").localeCompare(b.time||"99"));
 }
 
+export function example(da) {
+  const t=(dk,en)=>da?dk:en;
+  const h={states:{},user:{id:"example"},config:{time_zone:"UTC"}};
+  const today="2028-04-03";
+
+  const people=[["a","Alex"],["b","Sam"]];
+  return {sample:true,_hass:h,lang:!da,people:()=>people,me:()=>"a",turn:x=>x.who,who:id=>people.find(p=>p[0]===id)?.[1],
+    data:{today,events:[{day:today,from:"16:30",title:t("Bibliotek","Library")}],
+    tasks:[{day:today,time:"15:00",text:t("Pak bøger","Pack books"),who:["a"]},{day:today,text:t("Vand planter","Water plants"),who:[]}]}};
+}
+
 export function openPlanner(app) {
-  const {section,node,t,input,live,advice}=panel(app._hass,app.lang?"My morning":"Min morgen",!app.lang);
+  const {section,node,t,input,live,advice}=panel(app._hass,app.lang?"My morning":"Min morgen",!app.lang, {app:"PostMate",sample:!!app.sample,start:["Tilknyt din bruger til en person, og giv en opgave en frist.","Link your account to a person and add a deadline to a task."],help:["Prøv at ændre rejsetid og buffer. Forslagene ændrer ikke kalenderen.","Try changing travel time and buffer. Suggestions leave your calendar unchanged."],demo:danish=>openPlanner(example(danish))});
   const {tasks,events,today}=app.data, people=app.people(), me=app.me();
-  const brief=section(today);
+  const brief=section(today,"day");
   const active=priority(tasks,today).map(x=>({...x,who:x.who.length?app.turn(x):[]}));
   const mine=active.filter(x=>x.who.includes(me));
   const first=mine[0];
@@ -42,7 +53,7 @@ export function openPlanner(app) {
   ],t("Ingen personlige eller ledige opgaver.","No personal or unassigned tasks."));
   const timed=mine.find(x=>x.day>=today && /^\d\d:\d\d$/.test(x.time));
   if(timed) {
-    const reminder=section(t("Gør klar i tide","Get ready in time"));
+    const reminder=section(t("Gør klar i tide","Get ready in time"),"reminder");
     const lead=input(reminder,t("Forberedelsestid (min.)","Preparation time (min)"),15,"number");
     lead.max="1440";
     live(reminder,()=>timed.text+" · "+timed.day+" "+timed.time+t(" · begynd "," · start ")+departure(timed.time,+lead.value));
@@ -53,7 +64,7 @@ export function openPlanner(app) {
   const extra=input(brief,t("Ekstra minutter","Buffer minutes"),5,"number");
   const agenda=events.filter(e=>e.day===today);
   live(brief,()=>agenda.map(e=>!e.from||e.all_day ? e.title : e.from+" "+e.title+t(" · tag afsted "," · leave ")+departure(e.from,+travel.value+ +extra.value)).join("\n")||t("Ingen aftaler i dag.","No events today."));
-  const box=section(t("Fordelingsforslag","Suggested assignments"));
+  const box=section(t("Fordelingsforslag","Suggested assignments"),"box");
   node(box,"p",t("Fordeler ledige opgaver efter antal åbne opgaver. Ændrer ingen aftaler.","Balances unassigned tasks by open task count. No changes are applied."));
   const {counts,proposals}=distribute(people,active);
   for(const [id,name] of people) node(box,"p",name+" · "+counts.get(id));
