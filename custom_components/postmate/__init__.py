@@ -37,6 +37,7 @@ from .game import MAX_POINTS, MAX_XP
 from .message import read
 from .sitter import SitterView
 from .trophies import GROUPS, TROPHIES
+from .wishlist import WishlistView
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "todo"]
@@ -56,6 +57,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PhotosView())
     hass.http.register_view(PhotoView())
     hass.http.register_view(SitterView())
+    hass.http.register_view(WishlistView())
     _register_services(hass)
     return True
 
@@ -334,14 +336,25 @@ async def _move_return(mate: PostMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _share_wishes(mate: PostMate, data: dict[str, Any]) -> Any:
+    return await mate.invitations.invite(
+        data["id"], data.get("close") is True, data.get("items", [])
+    )
+
+
 async def _birthday(mate: PostMate, data: dict[str, Any]) -> Any:
-    key = mate.book.save_birthday(data["birthday"])
+    raw = data["birthday"]
+    old = mate.book.birthdays.get(raw.get("id"), {})
+    key = mate.book.save_birthday(raw)
+    if old and old != mate.book.birthdays[key]:
+        await mate.invitations.invite(key, True, [])
     await mate.changed()
     return {"id": key}
 
 
 async def _remove_birthday(mate: PostMate, data: dict[str, Any]) -> None:
     mate.book.remove_birthday(data["id"])
+    await mate.invitations.invite(data["id"], True, [])
     await mate.changed()
 
 
@@ -641,6 +654,7 @@ ACTIONS: dict[str, Action] = {
     "keep": _keep,
     "move_return": _move_return,
     "birthday": _birthday,
+    "share_wishes": _share_wishes,
     "remove_birthday": _remove_birthday,
     "lesson": _lesson,
     "remove_lesson": _remove_lesson,
@@ -693,7 +707,7 @@ ACTIONS: dict[str, Action] = {
     "trackers": _trackers,
     "test": _test,
 }
-ADMIN = ("settings", "import", "suggest", "address", "test")
+ADMIN = ("share_wishes", "settings", "import", "suggest", "address", "test")
 # Kræver også en administrator, når de alene bestemmer point og priser
 PAYS = ("pay", "give", "item", "remove_item", "pack", "remove_pack", "machine", "remove_machine",
         "goods", "restore_goods", "clear_goods", "next_dare")  # fmt: skip

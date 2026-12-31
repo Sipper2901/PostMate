@@ -602,7 +602,21 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter, Gifts, Si
         if (when := _day(raw.get("day"))) is None:
             raise BookError("date")
         key = key or new_id()
-        self.birthdays[key] = {"name": name, "day": when, "year": raw.get("year") is not False}
+        old = self.birthdays.get(key, {})
+        lines = raw.get("wishlist", old.get("wishlist", []))
+        if (
+            not isinstance(lines, list)
+            or len(lines) > 30
+            or any(not isinstance(w, str) or len(w) > 160 for w in lines)
+        ):
+            raise BookError("full")
+        wishes = list(dict.fromkeys(w.strip() for w in lines if w.strip()))
+        self.birthdays[key] = {
+            "name": name,
+            "day": when,
+            "year": raw.get("year") is not False,
+            "wishlist": wishes,
+        }
         return key
 
     def remove_birthday(self, key: Any) -> None:
@@ -617,10 +631,13 @@ class Book(Game, Machines, School, Pills, Cases, Lists, Votes, Sitter, Gifts, Si
             at = _birthday(born, today.year)
             at = at if at >= today else _birthday(born, today.year + 1)
             age = at.year - born.year
+            current = today.year - born.year - int(today < _birthday(born, today.year))
             rows.append(
                 {"id": key, "name": row["name"], "born": row["day"], "year": row["year"],
                  "day": at.isoformat(), "left": (at - today).days,
-                 "age": age if row["year"] and age > 0 else None}
+                 "age": age if row["year"] and age > 0 else None,
+                 "current_age":current if row["year"] and current>=0 else None,
+                 "wishlist":row.get("wishlist",[])}
             )  # fmt: skip
         return sorted(rows, key=lambda r: (r["left"], r["name"]))
 

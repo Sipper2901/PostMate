@@ -4,6 +4,48 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const safe = (url) => (/^https?:\/\//i.test(url || "") ? url : "");
 
 export const withGifts = (Base) => class extends Base {
+  wishFields(r) {
+    const t=(da,en)=>this.lang?en:da;
+    const age=r.age??r.current_age;
+    const ideas=age==null?[["Oplevelse sammen","Day out together"],["En god bog","A book"]]:
+      age<3?[["Stofbog","Cloth book"],["Blød bamse","Soft toy"]]:
+      age<6?[["Billedbog","Picture book"],["Udklædningstøj","Dress-up clothes"]]:
+      age<10?[["Byggesæt","Building kit"],["Tegnesæt","Drawing kit"]]:
+      age<13?[["Brætspil","Board game"],["Tur i klatrepark","Adventure park"]]:
+      age<18?[["Biograftur","Cinema tickets"],["Høretelefoner","Headphones"]]:
+      [["Madkursus","Cooking class"],["Koncertbilletter","Concert tickets"],["Museumsårskort","Museum pass"]];
+    const lines=r.wishlist||[];
+    return `<label>🎁 ${t("Åben ønskeliste · ét ønske pr. linje","Shared wishes · one per line")}
+      <textarea name="wishlist" rows="4" maxlength="4830" placeholder="${t("Op til 30 ønsker","Up to 30 wishes")}">${esc(lines.join("\n"))}</textarea></label>
+      <small>${t("Alle i PostMate kan se listen. Brug Gaveidéer til hemmelige gaver.","Visible in PostMate. Use Gift ideas for surprises.")}</small>
+      <p>${r.current_age!=null?esc(r.current_age)+t(" år nu · "," years now · "):""}${t("Forslag","Suggestions")}${age!=null?" · "+age+t(" år"," years"):""}</p>
+      <div class="acts">${ideas.map(pair=>`<button type="button" class="btn" data-act="wish-add" data-text="${esc(t(...pair))}">＋ ${esc(t(...pair))}</button>`).join("")}</div>
+      ${r.id && lines.length?`<small>${t("Ændrer du fødselsdagen eller listen, lukkes gæstelinket og reservationer slettes.","Changing this birthday or list closes its guest link and clears reservations.")}</small>
+      ${this.admin?`<div class="acts"><button type="button" class="btn" data-act="wish-invite" data-id="${esc(r.id)}">${t("Del gemt liste · 30 dage","Share saved list · 30 days")}</button>
+      <button type="button" class="btn" data-act="wish-close" data-id="${esc(r.id)}">${t("Luk link","Revoke link")}</button></div><div data-wish-url role="status"></div>`:""}`:""}`;
+  }
+
+  async inviteWishes(id,close) {
+    const en=this.lang, box=this.dialog.querySelector("[data-wish-url]");
+    const items=this.data.birthdays.find(x=>x.id===id)?.wishlist;
+    if(!box||!items)return;
+    const warning=en?"This clears any old link and reservations.":"Tidligere link og reservationer slettes.";
+    if(!window.confirm((close?(en?"Revoke link?":"Luk link?"):(en?"Anyone with this link can see and reserve these saved wishes without login:":"Alle med linket kan se og reservere disse gemte ønsker uden login:")+"\n"+items.join("\n"))+"\n"+warning))return;
+    const result=await this.do("share_wishes",{id,items,close});
+    if(!result||!box.isConnected)return;
+    box.textContent=close?(en?"Link revoked":"Link lukket"):(en?"Share privately. Guests need access to this address. Use HTTPS outside your home.":"Del privat. Gæster skal kunne nå adressen. Brug HTTPS uden for hjemmet.");
+    if(result.path){
+      const input=document.createElement("input");
+      input.readOnly=true;
+      input.value=new URL(result.path,result.external||location.origin).href;
+      input.setAttribute("aria-label",en?"Guest link":"Gæstelink");
+      input.onclick=()=>input.select();
+      box.append(input);
+      input.select();
+    }
+  }
+
+
   cash(n) {
     return n.toLocaleString(this.lang ? "en-GB" : "da-DK", { style: "currency", currency: this.data.currency || "DKK", maximumFractionDigits: n % 1 ? 2 : 0 });
   }
@@ -66,7 +108,15 @@ export const withGifts = (Base) => class extends Base {
   act(act, data, el) {
     if (super.act(act, data, el)) return true;
     const { id } = data;
-    if (act === "gifts") this.showGifts(data.name || "");
+    if (act === "wish-add") {
+      const field=this.dialog.querySelector("[name=wishlist]");
+      const rows=field.value.split("\n").map(x=>x.trim()).filter(Boolean);
+      if(!rows.includes(data.text)) rows.push(data.text);
+      field.value=rows.join("\n");
+      field.focus();
+    }
+    else if(act==="wish-invite" || act==="wish-close") this.inviteWishes(id,act==="wish-close");
+    else if (act === "gifts") this.showGifts(data.name || "");
     else if (act === "gift-idea") this.giftForm(id);
     else if (act === "got-gift") this.do("got_gift", { id, on: !!data.on }).then((ok) => ok && this.showGifts(this.giftName));
     else if (act === "remove_gift" && this.armed(el)) this.do(act, { id }).then((ok) => ok && this.showGifts(this.giftName));

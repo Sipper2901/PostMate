@@ -65,6 +65,7 @@ from .speak import Speak, listed
 from .trophies import TROPHIES
 from .undo import Undo
 from .votes import leaders
+from .wishlist import Invitations
 
 _LOGGER = logging.getLogger(__name__)
 AHEAD = 45  # dage, der ses frem efter den næste tømning
@@ -400,6 +401,7 @@ class PostMate:
         self.hass = hass
         self.entry = entry
         self.book = Book()
+        self.invitations = Invitations(self)
         self.regrets = Undo(
             lambda: self.book,
             (
@@ -575,6 +577,11 @@ class PostMate:
                 find=self.find,
                 week=self.week,
                 birthdays=self.birthdays,
+                birth_dates=lambda: [
+                    {"name": r["name"], "born": r["day"]}
+                    for r in self.book.birthdays.values()
+                    if r["year"]
+                ],
                 undo=self.undo,
                 boss=self.boss,
             )

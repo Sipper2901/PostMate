@@ -126,6 +126,7 @@ async def test_egne_administratorer(
     await mate.save_settings({"admins": [BO]}, BO, False)
     assert await do("settings", settings={"days": 3}) == "admin"
     assert await do("suggest") == "admin"
+    assert await do("share_wishes", id="demo") == "admin"
     assert (await web.get(url)).status == (await web.post(url, data=b"x")).status == 401
     for action in ("give", "pay", "item", "remove_item", "pack", "machine"):
         assert await do(action) == "admin", action
