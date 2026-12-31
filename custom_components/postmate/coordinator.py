@@ -548,6 +548,12 @@ class PostMate:
 
     # --- de andre Mate-apps ----------------------------------------------------------------
 
+    def brief(self, user_id: str) -> list[str] | None:
+        person = self.person(user_id)
+        if not person:
+            return None
+        return [t["text"] for t in self.due() if person in self.turn(t)][:20]
+
     @callback
     def join(self) -> None:
         self.entry.async_on_unload(
@@ -557,6 +563,7 @@ class PostMate:
                 "PostMate",
                 f"/{PANEL_URL}",
                 today=self.for_today,
+                brief=self.brief,
                 night=self.for_night,
                 setup=self.setup,
                 use_setup=self.use_setup,

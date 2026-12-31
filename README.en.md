@@ -190,3 +190,11 @@ There are also sensors for parcels coming, parcels ready to collect and the next
 - Only administrators can change settings. Everyone can add parcels and notes. Under the cog you can choose who is an administrator in PostMate, so it isn't every Home Assistant administrator at home. Also choose whether only they decide points, prices and bonuses. The owner of the home can always get in.
 
 Thanks to [ha-parcel-integrations and affalddk](THIRD_PARTY.md) for knowledge of how the services answer.
+
+## Get started with ✨
+
+Select **Get started** to try a fictional day and choose beginner or expert view in the shared menu. Use **Personalize** to adjust it later.
+
+**Together** combines today's agenda, urgent updates and your due PostMate tasks. Link your account to a person to see your tasks. See drinks for planned meals or choose a guest menu. Enter runtime, kWh and a deadline for a WattMate price estimate for cooking or printing. Nothing starts automatically. Check spare part and model name matches manually. FixMate tasks appear in RoomMate rooms linked to the relevant area. Update connected apps for all suggestions.
+
+**My data** can copy your layout, portion samples, models, work list, stock and projects between devices. Compare copies, save a selected list to your account and download it on another device in the same installation. Reopen the list. Transfers are manual and replace the entire selected copy.
