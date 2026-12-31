@@ -338,7 +338,12 @@ async def _move_return(mate: PostMate, data: dict[str, Any]) -> None:
 
 async def _share_wishes(mate: PostMate, data: dict[str, Any]) -> Any:
     return await mate.invitations.invite(
-        data["id"], data.get("close") is True, data.get("items", [])
+        data["id"],
+        data.get("close") is True,
+        data.get("items", []),
+        update=data.get("update") is True,
+        details=data.get("details", {}),
+        occasion=data.get("occasion", ""),
     )
 
 
@@ -346,7 +351,8 @@ async def _birthday(mate: PostMate, data: dict[str, Any]) -> Any:
     raw = data["birthday"]
     old = mate.book.birthdays.get(raw.get("id"), {})
     key = mate.book.save_birthday(raw)
-    if old and old != mate.book.birthdays[key]:
+    new = mate.book.birthdays[key]
+    if old and (not new["wishlist"] or any(old.get(k) != new[k] for k in ("name", "day", "year"))):
         await mate.invitations.invite(key, True, [])
     await mate.changed()
     return {"id": key}

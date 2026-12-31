@@ -225,6 +225,12 @@ Under **Get started → Transfer or reset view**, download shortcuts, mode, text
 
 Open a birthday and add up to 30 wishes, one per line, up to 160 characters each. Suggestions use the upcoming age when known. Wishes are visible in PostMate. Keep surprises in **Gift ideas**.
 
-Save, reopen the birthday and as a PostMate administrator select **Share saved list**. Review the text. Anyone with the link can see wishes and reservation status without signing in. The page omits names, birth dates and private gift ideas. Avoid personal details in wishes. Send the link privately. Guests can cancel in the same browser with its data intact. The link expires after 30 days. Revocation, a new link or edits to the birthday or list clear previous reservations.
+Save, reopen the birthday and as a PostMate administrator select **Share saved list**. Review the text. Anyone with the link can see wishes and reservation status without signing in. The page omits names, birth dates and private gift ideas. Avoid personal details in wishes. Send the link privately. Guests can cancel in the same browser with its data intact. The link expires after 30 days. Revocation, a new link, clearing the list or editing the name or birth date clear previous reservations.
 
 Remote guests need an existing reachable HTTPS address for Home Assistant. The app prefers a configured external HTTPS address and falls back to the current address. Check it before sharing. PostMate opens no ports.
+
+## Planner and personal data
+
+Optionally sync your view and family profiles across devices on your account. Nicknames, interests and tastes are shared across Mate apps for the same user. List drafts stay in the browser. Under **Local backup**, export or restore an individual list. The file contains private text. Restoring turns off sync for that list.
+
+Choose **Update existing link** after editing to keep reservations on unchanged wishes. Renaming a wish makes it a new item. Share the QR code privately. Guests can see the occasion, priority, price, product and image links and number of shares. Budget and interests stay in PostMate. Guests can reserve one share each and mark it purchased. No payments are processed.

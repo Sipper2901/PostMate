@@ -635,9 +635,10 @@ async def test_guest_reservations(hass, entry, hass_client_no_auth, freezer) -> 
         return await client.post(path, json={"token": token, **args})
 
     assert (await visit(token="bad")).status == 404
-    assert await (await visit()).json() == {
-        "items": [{"text": w, "taken": False, "mine": False} for w in wishes]
-    }
+    initial = await (await visit()).json()
+    assert [x["text"] for x in initial["items"]] == wishes
+    assert all(not x["taken"] and not x["mine"] for x in initial["items"])
+    assert "Demo" not in str(initial)
     receipts = ["a" * 40, "b" * 40]
     results = await asyncio.gather(*(visit(action="reserve", index=0, receipt=r) for r in receipts))
     assert sorted(x.status for x in results) == [200, 409]
@@ -645,9 +646,27 @@ async def test_guest_reservations(hass, entry, hass_client_no_auth, freezer) -> 
     assert (await visit(action="cancel", index=0, receipt=receipts[1 - owner])).status == 409
     assert (await (await visit(codes={"0": receipts[owner]})).json())["items"][0]["mine"]
     assert (await visit(action="cancel", index=0, receipt=receipts[owner])).status == 200
+    assert (await visit(action="reserve", index=0, receipt=receipts[owner])).status == 200
+    assert (await visit(action="buy", index=0, receipt=receipts[owner])).status == 200
+    extra = ["Bog", "Tegnesæt", "Fælles"]
+    detail = {"Fælles": {"shares": 2}}
+    mate.book.save_birthday(
+        {"id": key, "name": "Demo", "day": "2016-02-29", "wishlist": extra, "details": detail}
+    )
+    assert len((await (await visit()).json())["items"]) == 2
+    await mate.invitations.invite(key, False, extra, update=True, details=detail)
+    snapshot = await (await visit(codes={initial["items"][0]["item"]: receipts[owner]})).json()
+    assert snapshot["items"][1]["mine"] and snapshot["items"][1]["bought"]
+    assert (await visit(action="cancel", index=0, receipt=receipts[owner])).status == 409
+    for code in receipts:
+        response = await visit(action="reserve", index=2, receipt=code, version=snapshot["version"])
+        assert response.status == 200
+    assert (
+        await visit(action="reserve", index=2, receipt="c" * 40, version=snapshot["version"])
+    ).status == 409
     await mate.invitations.invite(key, True, [])
     assert (await visit()).status == 404
-    fresh = await mate.invitations.invite(key, False, wishes)
+    fresh = await mate.invitations.invite(key, False, extra, details=detail)
     token = fresh["path"].split("#")[1]
     freezer.tick(timedelta(days=31))
     assert (await visit()).status == 404

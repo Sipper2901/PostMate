@@ -1,3 +1,4 @@
+import { qrSvg } from "./qr.js";
 /** Gaveidéer. Serveren sender dem aldrig til den, der skal have gaven. */
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -15,24 +16,47 @@ export const withGifts = (Base) => class extends Base {
       age<18?[["Biograftur","Cinema tickets"],["Høretelefoner","Headphones"]]:
       [["Madkursus","Cooking class"],["Koncertbilletter","Concert tickets"],["Museumsårskort","Museum pass"]];
     const lines=r.wishlist||[];
-    return `<label>🎁 ${t("Åben ønskeliste · ét ønske pr. linje","Shared wishes · one per line")}
+    const interest=String(r.interest||"").toLowerCase();
+    for(const [pattern,idea] of [[/sport|bold|ball/,["Bold","Ball"]],[/mus|sang/,["Musiktime","Music lesson"]],[/tegn|kunst|art|draw/,["Maleudstyr","Art supplies"]],[/natur|hike|dyr/,["Tur i dyrepark","Wildlife park visit"]],[/mad|cook|bag/,["Bagebog","Baking book"]]]){
+      if(pattern.test(interest)&&(age==null||age>=5))ideas.unshift(idea);
+    }
+    const total=lines.reduce((n,w)=>n+(Number(r.details?.[w]?.price)||0),0);
+    const fields=lines.map((w,i)=>{
+      const x=r.details?.[w]||{};
+      return `<details><summary>${x.priority?"★ ":""}${esc(w)} · ${this.cash(x.price||0)}</summary>
+        <label>${t("Pris","Price")}<input type="number" step="0.01" min="0" max="1000000" name="price${i}" value="${esc(x.price)}"></label>
+        <label>${t("Produktlink","Product link")}<input type="url" pattern="https://.*" maxlength="500" name="url${i}" value="${esc(x.url)}"></label>
+        <label>${t("Billedlink","Image link")}<input type="url" pattern="https://.*" maxlength="500" name="image${i}" value="${esc(x.image)}"></label>
+        <label>${t("Antal andele · fællesgave","Shares · group gift")}<input name="shares${i}" type="number" min="1" max="30" value="${esc(x.shares||1)}"></label>
+        <label class="check"><input type="checkbox" name="priority${i}" ${x.priority?"checked":""}>★ ${t("Høj prioritet","High priority")}</label></details>`;
+    }).join("");
+    return `<label>${t("Anledning · fx jul eller bryllup","Occasion · e.g. Christmas or wedding")}<input name="occasion" maxlength="60" value="${esc(r.occasion)}"></label>
+      <label>${t("Interesser til forslag ved næste åbning","Interests for suggestions on reopening")}<input name="interest" maxlength="60" value="${esc(r.interest)}"></label>
+      <label>${t("Budget","Budget")}<input type="number" name="budget" min="0" step="0.01" value="${esc(r.budget)}"></label>
+      <p>${t("Kendte priser","Known prices")} · ${this.cash(total)} ${+r.budget>0?t(" · Tilbage "," · Remaining ")+this.cash(+r.budget-total):""}</p>
+      ${fields}
+      <small>${t("Gem og åbn igen for at tilføje priser og links.","Save and reopen to add prices and links.")}</small>
+      <label>🎁 ${t("Åben ønskeliste · ét ønske pr. linje","Shared wishes · one per line")}
       <textarea name="wishlist" rows="4" maxlength="4830" placeholder="${t("Op til 30 ønsker","Up to 30 wishes")}">${esc(lines.join("\n"))}</textarea></label>
       <small>${t("Alle i PostMate kan se listen. Brug Gaveidéer til hemmelige gaver.","Visible in PostMate. Use Gift ideas for surprises.")}</small>
       <p>${r.current_age!=null?esc(r.current_age)+t(" år nu · "," years now · "):""}${t("Forslag","Suggestions")}${age!=null?" · "+age+t(" år"," years"):""}</p>
       <div class="acts">${ideas.map(pair=>`<button type="button" class="btn" data-act="wish-add" data-text="${esc(t(...pair))}">＋ ${esc(t(...pair))}</button>`).join("")}</div>
-      ${r.id && lines.length?`<small>${t("Ændrer du fødselsdagen eller listen, lukkes gæstelinket og reservationer slettes.","Changing this birthday or list closes its guest link and clears reservations.")}</small>
+      ${r.id && lines.length?`<small>${t("Gem, åbn igen og opdatér gæstelinket. Uændrede ønsker beholder reservationer. Nyt link, ændret navn eller fødselsdato nulstiller dem.","Save, reopen and update the guest link. Unchanged wishes keep reservations. A new link, name or birthday resets them.")}</small>
       ${this.admin?`<div class="acts"><button type="button" class="btn" data-act="wish-invite" data-id="${esc(r.id)}">${t("Del gemt liste · 30 dage","Share saved list · 30 days")}</button>
+      <button type="button" class="btn" data-act="wish-update" data-id="${esc(r.id)}">${t("Opdatér eksisterende link","Update existing link")}</button>
       <button type="button" class="btn" data-act="wish-close" data-id="${esc(r.id)}">${t("Luk link","Revoke link")}</button></div><div data-wish-url role="status"></div>`:""}`:""}`;
   }
 
-  async inviteWishes(id,close) {
+  async inviteWishes(id,close,update) {
     const en=this.lang, box=this.dialog.querySelector("[data-wish-url]");
-    const items=this.data.birthdays.find(x=>x.id===id)?.wishlist;
+    const profile=this.data.birthdays.find(x=>x.id===id);
+    const items=profile?.wishlist,details=profile?.details||{},occasion=profile?.occasion||"";
     if(!box||!items)return;
-    const warning=en?"This clears any old link and reservations.":"Tidligere link og reservationer slettes.";
-    if(!window.confirm((close?(en?"Revoke link?":"Luk link?"):(en?"Anyone with this link can see and reserve these saved wishes without login:":"Alle med linket kan se og reservere disse gemte ønsker uden login:")+"\n"+items.join("\n"))+"\n"+warning))return;
-    const result=await this.do("share_wishes",{id,items,close});
+    const warning=update?(en?"Keep reservations on unchanged wishes":"Behold reservationer på uændrede ønsker"):en?"This clears any old link and reservations.":"Tidligere link og reservationer slettes.";
+    if(!window.confirm((close?(en?"Revoke link?":"Luk link?"):(en?"Anyone with this link can see and reserve these saved wishes without login:":"Alle med linket kan se og reservere disse gemte ønsker uden login:")+"\n"+[occasion,...items.map(w=>[w,...Object.values(details[w]||{})].join(" · "))].join("\n"))+"\n"+warning))return;
+    const result=await this.do("share_wishes",{id,items,close,details,occasion,update});
     if(!result||!box.isConnected)return;
+    if(result.updated){box.textContent=en?"Link updated":"Link opdateret";return;}
     box.textContent=close?(en?"Link revoked":"Link lukket"):(en?"Share privately. Guests need access to this address. Use HTTPS outside your home.":"Del privat. Gæster skal kunne nå adressen. Brug HTTPS uden for hjemmet.");
     if(result.path){
       const input=document.createElement("input");
@@ -41,6 +65,12 @@ export const withGifts = (Base) => class extends Base {
       input.setAttribute("aria-label",en?"Guest link":"Gæstelink");
       input.onclick=()=>input.select();
       box.append(input);
+      if(new TextEncoder().encode(input.value).length<=213){
+        const code=document.createElement("div");
+        code.style.maxWidth="220px";
+        code.innerHTML=qrSvg(input.value,en?"Guest link":"Gæstelink");
+        box.append(code);
+      }
       input.select();
     }
   }
@@ -115,7 +145,7 @@ export const withGifts = (Base) => class extends Base {
       field.value=rows.join("\n");
       field.focus();
     }
-    else if(act==="wish-invite" || act==="wish-close") this.inviteWishes(id,act==="wish-close");
+    else if(act==="wish-invite" || act==="wish-update" || act==="wish-close") this.inviteWishes(id,act==="wish-close",act==="wish-update");
     else if (act === "gifts") this.showGifts(data.name || "");
     else if (act === "gift-idea") this.giftForm(id);
     else if (act === "got-gift") this.do("got_gift", { id, on: !!data.on }).then((ok) => ok && this.showGifts(this.giftName));
